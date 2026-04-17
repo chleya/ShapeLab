@@ -1,0 +1,2627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShapeLab — 画形状导PNG</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎨</text></svg>">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #e8e8e8;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* ========== 启动画面 ========== */
+    #splash {
+      position: fixed;
+      inset: 0;
+      background: #1a1a2e;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      transition: opacity 0.6s ease;
+    }
+
+    #splash.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .splash-logo {
+      font-size: 64px;
+      margin-bottom: 16px;
+      animation: bounce 1s ease infinite;
+    }
+
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+
+    .splash-title {
+      font-size: 32px;
+      font-weight: 700;
+      color: white;
+      letter-spacing: 4px;
+      margin-bottom: 8px;
+    }
+
+    .splash-subtitle {
+      font-size: 14px;
+      color: rgba(255,255,255,0.5);
+      margin-bottom: 32px;
+    }
+
+    .splash-dots {
+      display: flex;
+      gap: 8px;
+    }
+
+    .splash-dot {
+      width: 8px;
+      height: 8px;
+      background: rgba(255,255,255,0.3);
+      border-radius: 50%;
+      animation: pulse 1.4s ease infinite;
+    }
+
+    .splash-dot:nth-child(2) { animation-delay: 0.2s; }
+    .splash-dot:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes pulse {
+      0%, 100% { background: rgba(255,255,255,0.3); transform: scale(1); }
+      50% { background: #4CAF50; transform: scale(1.3); }
+    }
+
+    /* ========== 画布容器 ========== */
+    #canvas-container {
+      position: relative;
+      width: 960px;
+      height: 680px;
+      max-width: 95vw;
+      max-height: 90vh;
+      background: white;
+      border-radius: 14px;
+      box-shadow: 0 12px 60px rgba(0,0,0,0.15);
+      overflow: hidden;
+    }
+
+    @media (max-width: 768px) {
+      #canvas-container {
+        max-height: 85vh;
+        border-radius: 8px;
+      }
+      
+      #toolbar {
+        bottom: 8px;
+        padding: 6px 12px;
+        gap: 6px;
+      }
+      
+      .tool-btn {
+        width: 30px;
+        height: 30px;
+        font-size: 14px;
+      }
+      
+      .topbar-btn {
+        padding: 4px 8px;
+        font-size: 11px;
+      }
+      
+      #right-panel {
+        width: 200px;
+        font-size: 12px;
+      }
+    }
+
+    #main-canvas { cursor: crosshair; user-select: none; }
+
+    /* ========== 顶部栏 ========== */
+    #topbar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 48px;
+      background: rgba(255,255,255,0.97);
+      border-bottom: 1px solid #eee;
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      gap: 8px;
+      z-index: 10;
+    }
+
+    .topbar-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: #333;
+      margin-right: 8px;
+    }
+
+    .topbar-btn {
+      padding: 5px 12px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      background: white;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      color: #555;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .topbar-btn:hover { background: #f5f5f5; }
+    .topbar-btn.active { background: #e3f2fd; color: #1976D2; border-color: #90caf9; }
+
+    .topbar-spacer { flex: 1; }
+
+    #undo-btn, #redo-btn {
+      font-size: 14px;
+      padding: 5px 10px;
+    }
+
+    #undo-btn:disabled, #redo-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    #collision-btn { margin-left: 4px; }
+
+    /* ========== 工具栏 ========== */
+    #toolbar {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(255,255,255,0.97);
+      padding: 8px 16px;
+      border-radius: 30px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+      z-index: 10;
+    }
+
+    .tool-group { display: flex; align-items: center; gap: 4px; }
+    .tool-divider { width: 1px; height: 22px; background: #ddd; }
+
+    .tool-btn {
+      width: 34px;
+      height: 34px;
+      border: none;
+      border-radius: 50%;
+      background: #eee;
+      cursor: pointer;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+
+    .tool-btn:hover { background: #ddd; transform: scale(1.1); }
+    .tool-btn.active { background: #4CAF50; color: white; }
+
+    .color-btn {
+      width: 34px;
+      height: 34px;
+      border: 3px solid #e0e0e0;
+      border-radius: 50%;
+      cursor: pointer;
+      padding: 0;
+      overflow: hidden;
+      transition: all 0.2s;
+    }
+
+    .color-btn:hover { transform: scale(1.1); }
+    .color-btn input {
+      width: 44px;
+      height: 44px;
+      margin: -7px 0 0 -7px;
+      border: none;
+      cursor: pointer;
+      background: none;
+      padding: 0;
+    }
+
+    .size-btn {
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: 6px;
+      background: #eee;
+      cursor: pointer;
+      font-size: 10px;
+      font-weight: bold;
+      color: #666;
+      transition: all 0.2s;
+    }
+
+    .size-btn:hover { background: #ddd; }
+    .size-btn.active { background: #4CAF50; color: white; }
+
+    .close-btn {
+      height: 28px;
+      padding: 0 8px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      background: white;
+      cursor: pointer;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      transition: all 0.2s;
+      color: #666;
+    }
+
+    .close-btn:hover { background: #f5f5f5; }
+    .close-btn.active { background: #fff3e0; color: #e65100; border-color: #ffb74d; }
+
+    /* ========== 右侧功能面板 ========== */
+    #right-panel {
+      position: absolute;
+      top: 48px;
+      right: 0;
+      bottom: 0;
+      width: 240px;
+      background: rgba(255,255,255,0.97);
+      border-left: 1px solid #eee;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transform: translateX(100%);
+      transition: transform 0.3s ease;
+      z-index: 15;
+    }
+
+    #right-panel.visible { transform: translateX(0); }
+
+    .panel-section {
+      border: 1px solid #eee;
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    .panel-section h4 {
+      font-size: 11px;
+      color: #999;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+    }
+
+    .panel-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      font-size: 12px;
+      color: #555;
+    }
+
+    .panel-row:last-child { margin-bottom: 0; }
+
+    .panel-row input[type="range"] {
+      width: 100px;
+    }
+
+    /* ========== 动画时间轴 ========== */
+    .timeline {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+
+    .keyframe-slot {
+      width: 28px;
+      height: 28px;
+      border: 2px dashed #ccc;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: #aaa;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .keyframe-slot.filled {
+      border: 2px solid #4CAF50;
+      background: #f0fff0;
+      color: #4CAF50;
+    }
+
+    .keyframe-slot.current {
+      border-color: #1976D2;
+      background: #e3f2fd;
+      color: #1976D2;
+    }
+
+    .timeline-controls {
+      display: flex;
+      gap: 4px;
+      margin-top: 8px;
+    }
+
+    .tl-btn {
+      flex: 1;
+      padding: 5px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      background: white;
+      font-size: 11px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      transition: all 0.2s;
+    }
+
+    .tl-btn:hover { background: #f5f5f5; }
+    .tl-btn.playing { background: #4CAF50; color: white; border-color: #4CAF50; }
+
+    /* ========== 粒子配置 ========== */
+    .particle-preset {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .preset-btn {
+      padding: 4px 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      background: white;
+      font-size: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .preset-btn:hover { background: #f5f5f5; }
+    .preset-btn.active { background: #e8f5e9; color: #2e7d32; border-color: #a5d6a7; }
+
+    /* ========== 预览面板 ========== */
+    #preview-panel {
+      position: absolute;
+      bottom: 70px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      display: flex;
+      gap: 8px;
+      background: rgba(255,255,255,0.97);
+      padding: 8px 14px;
+      border-radius: 16px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.12);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 20;
+      white-space: nowrap;
+    }
+
+    #preview-panel.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+
+    .preview-card {
+      width: 64px;
+      height: 64px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+      background: white;
+      padding: 4px;
+    }
+
+    .preview-card:hover { border-color: #4CAF50; transform: scale(1.08); }
+    .preview-card.selected { border-color: #4CAF50; background: #f0fff0; }
+    .preview-card canvas { border-radius: 3px; }
+    .preview-card span { font-size: 9px; color: #666; margin-top: 3px; }
+
+    /* ========== 导出/导入面板 ========== */
+    #save-load-panel {
+      position: absolute;
+      bottom: 70px;
+      right: 12px;
+      background: rgba(255,255,255,0.97);
+      border: 1px solid #eee;
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+      z-index: 20;
+      display: none;
+      min-width: 180px;
+    }
+
+    #save-load-panel.visible { display: block; }
+
+    .sl-btn {
+      width: 100%;
+      padding: 7px 12px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      background: white;
+      font-size: 12px;
+      cursor: pointer;
+      text-align: left;
+      margin-bottom: 6px;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sl-btn:last-child { margin-bottom: 0; }
+    .sl-btn:hover { background: #f5f5f5; }
+
+    .save-list {
+      max-height: 120px;
+      overflow-y: auto;
+      margin-top: 6px;
+      border-top: 1px solid #eee;
+      padding-top: 6px;
+    }
+
+    .save-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 0;
+      font-size: 11px;
+      cursor: pointer;
+      color: #555;
+    }
+
+    .save-item:hover { color: #1976D2; }
+    .save-item .del { color: #e53935; cursor: pointer; margin-left: 4px; }
+    .save-item .del:hover { color: #b71c1c; }
+
+    /* ========== 导出弹窗 ========== */
+    #export-modal {
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+    }
+
+    #export-modal.visible { display: flex; }
+
+    .modal-content {
+      background: white;
+      padding: 28px;
+      border-radius: 16px;
+      text-align: center;
+      min-width: 320px;
+    }
+
+    .modal-content h3 { margin-bottom: 4px; color: #333; }
+    .modal-content p { font-size: 12px; color: #999; margin-bottom: 16px; }
+
+    .modal-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      color: #555;
+    }
+
+    .toggle-switch {
+      width: 40px;
+      height: 22px;
+      background: #ccc;
+      border-radius: 11px;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .toggle-switch.on { background: #4CAF50; }
+    .toggle-switch::after {
+      content: '';
+      width: 18px;
+      height: 18px;
+      background: white;
+      border-radius: 50%;
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      transition: left 0.2s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+
+    .toggle-switch.on::after { left: 20px; }
+
+    .modal-tabs {
+      display: flex;
+      border-bottom: 2px solid #eee;
+      margin-bottom: 16px;
+    }
+
+    .modal-tab {
+      flex: 1;
+      padding: 8px;
+      border: none;
+      background: none;
+      font-size: 13px;
+      cursor: pointer;
+      color: #999;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -2px;
+      transition: all 0.2s;
+    }
+
+    .modal-tab.active { color: #4CAF50; border-bottom-color: #4CAF50; }
+
+    .modal-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+    .modal-btn {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .modal-btn.primary { background: #4CAF50; color: white; }
+    .modal-btn.primary:hover { background: #43a047; }
+    .modal-btn.secondary { background: #eee; color: #333; }
+    .modal-btn.secondary:hover { background: #ddd; }
+
+    /* GIF 进度条 */
+    #gif-progress {
+      display: none;
+      margin-top: 10px;
+    }
+
+    #gif-progress.visible { display: block; }
+
+    .progress-bar {
+      width: 100%;
+      height: 6px;
+      background: #eee;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 4px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: #4CAF50;
+      border-radius: 3px;
+      transition: width 0.1s;
+      width: 0%;
+    }
+
+    #gif-status { font-size: 11px; color: #888; }
+
+    /* ========== 状态提示 ========== */
+    #status {
+      position: absolute;
+      top: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      background: rgba(40,40,40,0.85);
+      color: white;
+      border-radius: 20px;
+      font-size: 12px;
+      opacity: 0;
+      transition: opacity 0.3s;
+      z-index: 300;
+      pointer-events: none;
+    }
+
+    #status.visible { opacity: 1; }
+
+    /* ========== 帮助文字 ========== */
+    .help-text {
+      position: absolute;
+      top: 50%;
+      left: calc(50% - 120px);
+      transform: translate(-50%, -50%);
+      color: #d0d0d0;
+      font-size: 15px;
+      pointer-events: none;
+      text-align: center;
+      line-height: 2;
+    }
+
+    /* ========== 碰撞体顶点 ========== */
+    .collision-vertex {
+      width: 9px;
+      height: 9px;
+      background: #2196F3;
+      border: 2px solid white;
+      border-radius: 50%;
+      cursor: pointer;
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 50;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    }
+
+    .collision-vertex:hover { background: #1976D2; transform: translate(-50%, -50%) scale(1.4); }
+  </style>
+</head>
+<body>
+
+<!-- 启动画面 -->
+<div id="splash">
+  <div class="splash-logo">🎨</div>
+  <div class="splash-title">ShapeLab</div>
+  <div class="splash-subtitle">画形状 · 规整 · 导出</div>
+  <div class="splash-dots">
+    <div class="splash-dot"></div>
+    <div class="splash-dot"></div>
+    <div class="splash-dot"></div>
+  </div>
+</div>
+
+<div id="canvas-container">
+  <canvas id="main-canvas"></canvas>
+  <div class="help-text" id="help-text">随便画一个形状<br><span style="font-size:12px;color:#ccc">freehand a shape</span></div>
+
+  <!-- 顶部栏 -->
+  <div id="topbar">
+    <span class="topbar-title">ShapeLab</span>
+    <button class="topbar-btn" id="save-btn">💾 存储</button>
+    <button class="topbar-btn" id="load-btn">📂 加载</button>
+    <div class="topbar-spacer"></div>
+    <button class="topbar-btn" id="undo-btn" disabled title="撤销 (Ctrl+Z)">↩️</button>
+    <button class="topbar-btn" id="redo-btn" disabled title="重做 (Ctrl+Y)">↪️</button>
+    <button class="topbar-btn" id="animation-btn">🎬 动画</button>
+    <button class="topbar-btn" id="particle-btn">✨ 粒子</button>
+    <button class="topbar-btn" id="collision-btn">◻️ 碰撞体</button>
+    <button class="topbar-btn" id="clear-btn">🗑️ 清空</button>
+  </div>
+
+  <!-- 工具栏 -->
+  <div id="toolbar">
+    <div class="tool-group">
+    <button class="tool-btn active" id="brush-btn" title="画笔 (B)">✏️</button>
+    <button class="tool-btn" id="eraser-btn" title="橡皮擦 (E)">🧽</button>
+    <button class="tool-btn" id="select-btn" title="选择 (V)">⬚</button>
+</div>
+<div class="tool-divider"></div>
+<div class="tool-group" title="CAD绘图工具">
+    <button class="tool-btn" id="rect-btn" title="矩形 (REC)">▭</button>
+    <button class="tool-btn" id="circle-btn" title="圆形 (C)">⚪</button>
+    <button class="tool-btn" id="ellipse-btn" title="椭圆 (EL)">⬭</button>
+    <button class="tool-btn" id="line-btn" title="直线 (L)">╱</button>
+    <button class="tool-btn" id="polyline-btn" title="多段线 (PL)">╚╝</button>
+    <button class="tool-btn" id="polygon-btn" title="多边形 (POL)">⬡</button>
+    <button class="tool-btn" id="arrow-btn" title="箭头 (ARR)">↗</button>
+</div>
+    <div class="tool-divider"></div>
+    <div class="tool-group">
+      <label class="color-btn" title="选颜色 (C)">
+        <input type="color" id="color-picker" value="#333333">
+      </label>
+    </div>
+    <div class="tool-divider"></div>
+    <div class="tool-group">
+      <button class="size-btn" data-size="2">细</button>
+      <button class="size-btn active" data-size="4">中</button>
+      <button class="size-btn" data-size="8">粗</button>
+    </div>
+    <div class="tool-divider"></div>
+    <div class="tool-group">
+      <button class="close-btn" id="close-btn" title="闭合路径">
+        🔓 <span id="close-label">开</span>
+      </button>
+    </div>
+    <div class="tool-divider"></div>
+    <button id="export-btn" disabled style="padding:8px 18px;background:#4CAF50;color:white;border:none;border-radius:8px;font-size:13px;cursor:pointer;box-shadow:0 2px 8px rgba(76,175,80,0.3);">导出 ↓</button>
+  </div>
+
+  <!-- 预览面板 -->
+  <div id="preview-panel">
+    <div class="preview-card" data-type="round"><canvas width="54" height="34"></canvas><span>圆润</span></div>
+    <div class="preview-card" data-type="sharp"><canvas width="54" height="34"></canvas><span>尖角</span></div>
+    <div class="preview-card" data-type="keep"><canvas width="54" height="34"></canvas><span>保持</span></div>
+    <div class="preview-card" data-type="auto"><canvas width="54" height="34"></canvas><span>智能</span></div>
+  </div>
+
+  <!-- 存储加载面板 -->
+  <div id="save-load-panel">
+    <button class="sl-btn" id="do-save">💾 保存到本地</button>
+    <button class="sl-btn" id="do-new">🆕 新建空白</button>
+    <div style="font-size:11px;color:#999;margin:4px 0 2px;">已保存的画布：</div>
+    <div class="save-list" id="save-list"></div>
+  </div>
+
+  <!-- 右侧面板 -->
+  <div id="right-panel">
+    <!-- 动画面板 -->
+    <div class="panel-section" id="anim-section" style="display:none">
+      <h4>🎬 关键帧动画</h4>
+      <div class="panel-row">
+        <span>帧数</span>
+        <span id="frame-count">1 / 1</span>
+      </div>
+      <div class="timeline" id="timeline">
+        <div class="keyframe-slot filled current" data-frame="0">1</div>
+        <div class="keyframe-slot" data-frame="1">2</div>
+        <div class="keyframe-slot" data-frame="2">3</div>
+        <div class="keyframe-slot" data-frame="3">4</div>
+      </div>
+      <div class="timeline-controls">
+        <button class="tl-btn" id="prev-frame-btn">⏮️</button>
+        <button class="tl-btn" id="play-btn">▶️ 播放</button>
+        <button class="tl-btn" id="next-frame-btn">⏭️</button>
+      </div>
+      <div class="panel-row" style="margin-top:6px">
+        <span>循环</span>
+        <input type="checkbox" id="loop-check" checked>
+      </div>
+    </div>
+
+    <!-- 粒子面板 -->
+    <div class="panel-section" id="particle-section" style="display:none">
+      <h4>✨ 粒子效果</h4>
+      <div class="particle-preset">
+        <button class="preset-btn" data-preset="sparkle">✨ 火花</button>
+        <button class="preset-btn" data-preset="smoke">💨 烟雾</button>
+        <button class="preset-btn" data-preset="confetti">🎊 彩纸</button>
+        <button class="preset-btn" data-preset="star">⭐ 星星</button>
+      </div>
+      <div class="panel-row" style="margin-top:8px">
+        <span>密度</span>
+        <input type="range" min="5" max="100" value="30" id="particle-density">
+      </div>
+      <div class="panel-row">
+        <span>速度</span>
+        <input type="range" min="1" max="20" value="5" id="particle-speed">
+      </div>
+      <button class="tl-btn" id="preview-particle-btn" style="margin-top:6px;width:100%">👁 预览粒子</button>
+    </div>
+
+    <!-- 碰撞体面板 -->
+    <div class="panel-section">
+      <h4>◻️ 碰撞体信息</h4>
+      <div id="collision-info" style="font-size:11px;color:#999;text-align:center;padding:8px 0">
+        选中形状后显示
+      </div>
+    </div>
+  </div>
+
+  <div id="status"></div>
+</div>
+
+<!-- 导出弹窗 -->
+<div id="export-modal">
+  <div class="modal-content">
+    <div class="modal-tabs">
+      <button class="modal-tab active" data-tab="image">📷 图片</button>
+      <button class="modal-tab" data-tab="gif">🎬 GIF动画</button>
+    </div>
+
+    <div id="tab-image">
+      <div class="modal-toggle">
+        <span>透明背景</span>
+        <div class="toggle-switch" id="transparent-toggle"></div>
+      </div>
+      <div class="modal-btns">
+        <button class="modal-btn primary" id="do-png">PNG 下载</button>
+        <button class="modal-btn secondary" id="do-svg">SVG 下载</button>
+        <button class="modal-btn secondary" id="do-cancel">取消</button>
+      </div>
+    </div>
+
+    <div id="tab-gif" style="display:none">
+      <div class="modal-toggle">
+        <span>GIF 尺寸</span>
+        <select id="gif-size" style="padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:12px">
+          <option value="0.5">小 (50%)</option>
+          <option value="1" selected>中 (100%)</option>
+          <option value="2">大 (200%)</option>
+        </select>
+      </div>
+      <div class="modal-toggle">
+        <span>帧率 FPS</span>
+        <select id="gif-fps" style="padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:12px">
+          <option value="5">5 fps</option>
+          <option value="10" selected>10 fps</option>
+          <option value="15">15 fps</option>
+          <option value="24">24 fps</option>
+        </select>
+      </div>
+      <div id="gif-progress">
+        <div class="progress-bar"><div class="progress-fill" id="gif-fill"></div></div>
+        <div id="gif-status">准备中...</div>
+      </div>
+      <div class="modal-btns" style="margin-top:12px">
+        <button class="modal-btn primary" id="do-gif">🎬 生成 GIF</button>
+        <button class="modal-btn secondary" id="do-cancel2">取消</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // ==============================================
+  //  函数式核心层 - 纯数据定义（Scala ADT风格）
+  // ==============================================
+  /**
+   * 不可变状态定义 - 所有状态都在这里，纯数据，无方法
+   * 参考Scala case class不可变设计
+   */
+  const initialState = Object.freeze({
+    // 核心状态
+    currentTool: 'brush',
+    currentColor: '#333333',
+    currentStrokeWidth: 4,
+    shouldClosePath: false,
+    transparentExport: false,
+    simplifyThreshold: 3,
+    
+    // 编辑状态
+    currentPath: null,
+    lastPoints: [],
+    selectedShape: null,
+    
+    // CAD绘制状态
+    drawingStartPoint: null,
+    drawingTempShape: null,
+    drawingPoints: [],
+    
+    // 碰撞体状态
+    collisionEditMode: false,
+    collisionVertices: [],
+    vertexHandles: [],
+    
+    // 历史状态
+    undoStack: [],
+    redoStack: [],
+    MAX_HISTORY: 50,
+    
+    // 动画状态
+    animationEnabled: false,
+    keyframes: [null],
+    currentFrame: 0,
+    isPlaying: false,
+    playTimer: null,
+    loopAnimation: true,
+    
+    // 粒子状态
+    particleEnabled: false,
+    particlePreset: 'sparkle',
+    particleConfig: Object.freeze({ density: 30, speed: 5 }),
+    activeParticles: []
+  });
+
+  /**
+   * 动作类型定义 - 所有状态修改都通过动作触发，参考Scala sealed trait + case class
+   * 类型安全，所有可执行操作明确定义
+   */
+  const ActionType = Object.freeze({
+    // 工具类
+    SET_TOOL: 'SET_TOOL',
+    SET_COLOR: 'SET_COLOR',
+    SET_STROKE_WIDTH: 'SET_STROKE_WIDTH',
+    TOGGLE_CLOSE_PATH: 'TOGGLE_CLOSE_PATH',
+    TOGGLE_TRANSPARENT_EXPORT: 'TOGGLE_TRANSPARENT_EXPORT',
+    
+    // 编辑类
+    SET_CURRENT_PATH: 'SET_CURRENT_PATH',
+    SET_LAST_POINTS: 'SET_LAST_POINTS',
+    SET_SELECTED_SHAPE: 'SET_SELECTED_SHAPE',
+    SET_DRAWING_START_POINT: 'SET_DRAWING_START_POINT',
+    UPDATE_DRAWING_TEMP_SHAPE: 'UPDATE_DRAWING_TEMP_SHAPE',
+    FINISH_DRAWING_SHAPE: 'FINISH_DRAWING_SHAPE',
+    CANCEL_DRAWING_SHAPE: 'CANCEL_DRAWING_SHAPE',
+    
+    // 碰撞体类
+    TOGGLE_COLLISION_MODE: 'TOGGLE_COLLISION_MODE',
+    SET_COLLISION_VERTICES: 'SET_COLLISION_VERTICES',
+    SET_VERTEX_HANDLES: 'SET_VERTEX_HANDLES',
+    
+    // 历史类
+    SAVE_STATE: 'SAVE_STATE',
+    UNDO: 'UNDO',
+    REDO: 'REDO',
+    
+    // 动画类
+    TOGGLE_ANIMATION: 'TOGGLE_ANIMATION',
+    SELECT_FRAME: 'SELECT_FRAME',
+    SAVE_KEYFRAME: 'SAVE_KEYFRAME',
+    TOGGLE_PLAY: 'TOGGLE_PLAY',
+    SET_LOOP_ANIMATION: 'SET_LOOP_ANIMATION',
+    
+    // 粒子类
+    TOGGLE_PARTICLE: 'TOGGLE_PARTICLE',
+    SET_PARTICLE_PRESET: 'SET_PARTICLE_PRESET',
+    UPDATE_PARTICLE_CONFIG: 'UPDATE_PARTICLE_CONFIG'
+  });
+
+  /**
+   * 动作创建函数 - 纯函数，创建动作对象，参考Scala case class apply方法
+   */
+  const Actions = Object.freeze({
+    setTool: (tool) => ({ type: ActionType.SET_TOOL, payload: tool }),
+    setColor: (color) => ({ type: ActionType.SET_COLOR, payload: color }),
+    setStrokeWidth: (width) => ({ type: ActionType.SET_STROKE_WIDTH, payload: width }),
+    toggleClosePath: () => ({ type: ActionType.TOGGLE_CLOSE_PATH }),
+    toggleTransparentExport: () => ({ type: ActionType.TOGGLE_TRANSPARENT_EXPORT }),
+    setCurrentPath: (path) => ({ type: ActionType.SET_CURRENT_PATH, payload: path }),
+    setLastPoints: (points) => ({ type: ActionType.SET_LAST_POINTS, payload: points }),
+    setSelectedShape: (shape) => ({ type: ActionType.SET_SELECTED_SHAPE, payload: shape }),
+    setDrawingStartPoint: (point) => ({ type: ActionType.SET_DRAWING_START_POINT, payload: point }),
+    updateDrawingTempShape: (shape) => ({ type: ActionType.UPDATE_DRAWING_TEMP_SHAPE, payload: shape }),
+    finishDrawingShape: () => ({ type: ActionType.FINISH_DRAWING_SHAPE }),
+    cancelDrawingShape: () => ({ type: ActionType.CANCEL_DRAWING_SHAPE }),
+    toggleCollisionMode: () => ({ type: ActionType.TOGGLE_COLLISION_MODE }),
+    setCollisionVertices: (vertices) => ({ type: ActionType.SET_COLLISION_VERTICES, payload: vertices }),
+    setVertexHandles: (handles) => ({ type: ActionType.SET_VERTEX_HANDLES, payload: handles }),
+    saveState: (state) => ({ type: ActionType.SAVE_STATE, payload: state }),
+    undo: () => ({ type: ActionType.UNDO }),
+    redo: () => ({ type: ActionType.REDO }),
+    toggleAnimation: () => ({ type: ActionType.TOGGLE_ANIMATION }),
+    selectFrame: (frame) => ({ type: ActionType.SELECT_FRAME, payload: frame }),
+    saveKeyframe: () => ({ type: ActionType.SAVE_KEYFRAME }),
+    togglePlay: () => ({ type: ActionType.TOGGLE_PLAY }),
+    setLoopAnimation: (enabled) => ({ type: ActionType.SET_LOOP_ANIMATION, payload: enabled }),
+    toggleParticle: () => ({ type: ActionType.TOGGLE_PARTICLE }),
+    setParticlePreset: (preset) => ({ type: ActionType.SET_PARTICLE_PRESET, payload: preset }),
+    updateParticleConfig: (config) => ({ type: ActionType.UPDATE_PARTICLE_CONFIG, payload: config })
+  });
+
+  // ==============================================
+  //  函数式核心层 - 纯函数逻辑（无副作用）
+  // ==============================================
+  /**
+   * Reducer纯函数 - 输入旧状态和动作，输出新的不可变状态
+   * 参考Scala模式匹配处理不同动作，100%纯函数，无副作用
+   * @param {Object} state - 旧状态
+   * @param {Object} action - 动作对象
+   * @returns {Object} 新的不可变状态
+   */
+  function reducer(state, action) {
+    switch (action.type) {
+      // 工具类处理
+      case ActionType.SET_TOOL:
+        return Object.freeze({ 
+          ...state, 
+          currentTool: action.payload,
+          drawingStartPoint: null,
+          drawingTempShape: null,
+          drawingPoints: []
+        });
+      
+      case ActionType.SET_COLOR:
+        return Object.freeze({ ...state, currentColor: action.payload });
+      
+      case ActionType.SET_STROKE_WIDTH:
+        return Object.freeze({ ...state, currentStrokeWidth: action.payload });
+      
+      case ActionType.TOGGLE_CLOSE_PATH:
+        return Object.freeze({ ...state, shouldClosePath: !state.shouldClosePath });
+      
+      case ActionType.TOGGLE_TRANSPARENT_EXPORT:
+        return Object.freeze({ ...state, transparentExport: !state.transparentExport });
+
+      // 编辑类处理
+      case ActionType.SET_CURRENT_PATH:
+        return Object.freeze({ ...state, currentPath: action.payload });
+      
+      case ActionType.SET_LAST_POINTS:
+        return Object.freeze({ ...state, lastPoints: Object.freeze([...action.payload]) });
+      
+      case ActionType.SET_SELECTED_SHAPE:
+        return Object.freeze({ ...state, selectedShape: action.payload });
+      
+      // CAD绘制类处理
+      case ActionType.SET_DRAWING_START_POINT:
+        return Object.freeze({ ...state, drawingStartPoint: action.payload });
+      
+      case ActionType.UPDATE_DRAWING_TEMP_SHAPE:
+        return Object.freeze({ ...state, drawingTempShape: action.payload });
+      
+      case ActionType.FINISH_DRAWING_SHAPE:
+        return Object.freeze({
+          ...state,
+          drawingStartPoint: null,
+          drawingTempShape: null,
+          drawingPoints: []
+        });
+      
+      case ActionType.CANCEL_DRAWING_SHAPE:
+        return Object.freeze({
+          ...state,
+          drawingStartPoint: null,
+          drawingTempShape: null,
+          drawingPoints: []
+        });
+
+      // 碰撞体类处理
+      case ActionType.TOGGLE_COLLISION_MODE:
+        return Object.freeze({ ...state, collisionEditMode: !state.collisionEditMode });
+      
+      case ActionType.SET_COLLISION_VERTICES:
+        return Object.freeze({ ...state, collisionVertices: Object.freeze([...action.payload]) });
+      
+      case ActionType.SET_VERTEX_HANDLES:
+        return Object.freeze({ ...state, vertexHandles: Object.freeze([...action.payload]) });
+
+      // 历史类处理
+      case ActionType.SAVE_STATE:
+        const newUndoStack = [...state.undoStack, action.payload];
+        if (newUndoStack.length > state.MAX_HISTORY) newUndoStack.shift();
+        return Object.freeze({
+          ...state,
+          undoStack: Object.freeze(newUndoStack),
+          redoStack: Object.freeze([])
+        });
+      
+      case ActionType.UNDO:
+        if (state.undoStack.length === 0) return state;
+        const undoState = state.undoStack[state.undoStack.length - 1];
+        return Object.freeze({
+          ...state,
+          redoStack: Object.freeze([...state.redoStack, action.payload]),
+          undoStack: Object.freeze(state.undoStack.slice(0, -1))
+        });
+      
+      case ActionType.REDO:
+        if (state.redoStack.length === 0) return state;
+        const redoState = state.redoStack[state.redoStack.length - 1];
+        return Object.freeze({
+          ...state,
+          undoStack: Object.freeze([...state.undoStack, redoState]),
+          redoStack: Object.freeze(state.redoStack.slice(0, -1))
+        });
+
+      // 动画类处理
+      case ActionType.TOGGLE_ANIMATION:
+        return Object.freeze({
+          ...state,
+          animationEnabled: !state.animationEnabled,
+          particleEnabled: !state.animationEnabled ? false : state.particleEnabled
+        });
+      
+      case ActionType.SELECT_FRAME:
+        if (action.payload < 0 || action.payload >= state.keyframes.length || action.payload === state.currentFrame) return state;
+        // 自动保存当前帧
+        const updatedKeyframes = [...state.keyframes];
+        updatedKeyframes[state.currentFrame] = action.payload.canvasState;
+        return Object.freeze({
+          ...state,
+          keyframes: Object.freeze(updatedKeyframes),
+          currentFrame: action.payload
+        });
+      
+      case ActionType.SAVE_KEYFRAME:
+        const newKeyframes = [...state.keyframes];
+        newKeyframes[state.currentFrame] = action.payload;
+        return Object.freeze({ ...state, keyframes: Object.freeze(newKeyframes) });
+      
+      case ActionType.TOGGLE_PLAY:
+        return Object.freeze({ ...state, isPlaying: !state.isPlaying });
+      
+      case ActionType.SET_LOOP_ANIMATION:
+        return Object.freeze({ ...state, loopAnimation: action.payload });
+
+      // 粒子类处理
+      case ActionType.TOGGLE_PARTICLE:
+        return Object.freeze({
+          ...state,
+          particleEnabled: !state.particleEnabled,
+          animationEnabled: !state.particleEnabled ? false : state.animationEnabled
+        });
+      
+      case ActionType.SET_PARTICLE_PRESET:
+        return Object.freeze({ ...state, particlePreset: action.payload });
+      
+      case ActionType.UPDATE_PARTICLE_CONFIG:
+        return Object.freeze({
+          ...state,
+          particleConfig: Object.freeze({ ...state.particleConfig, ...action.payload })
+        });
+
+      default:
+        return state;
+    }
+  }
+
+  // ==============================================
+  //  副作用层 - 隔离所有非纯逻辑
+  // ==============================================
+  /**
+   * 副作用处理函数 - 所有有副作用的操作都在这里，和核心逻辑完全分离
+   * 参考Scala IO Monad设计，隔离副作用
+   */
+  const Effects = {
+    // Canvas实例（唯一可变对象，因为是第三方库实例）
+    canvas: null,
+
+    // 运行时状态
+    currentState: initialState,
+
+    /**
+     * 分发动作 - 唯一修改状态的入口
+     * @param {Object} action - 动作对象
+     */
+    dispatch(action) {
+      const oldState = this.currentState;
+      this.currentState = reducer(oldState, action);
+      
+      // 状态变更后触发副作用
+      this.handleStateChange(oldState, this.currentState);
+      
+      return this.currentState;
+    },
+
+    /**
+     * 处理状态变更后的副作用
+     */
+    handleStateChange(oldState, newState) {
+      // 工具切换副作用
+      if (oldState.currentTool !== newState.currentTool) {
+        // 清理临时绘制的图形
+        if (oldState.drawingTempShape) {
+          this.canvas.remove(oldState.drawingTempShape);
+          this.canvas.renderAll();
+        }
+        this.updateToolUI(newState.currentTool);
+      }
+      
+      // 颜色切换副作用
+      if (oldState.currentColor !== newState.currentColor) {
+        this.updateColorUI(newState.currentColor);
+      }
+      
+      // 线宽切换副作用
+      if (oldState.currentStrokeWidth !== newState.currentStrokeWidth) {
+        this.updateStrokeWidthUI(newState.currentStrokeWidth);
+      }
+      
+      // 路径闭合切换副作用
+      if (oldState.shouldClosePath !== newState.shouldClosePath) {
+        this.updateClosePathUI(newState.shouldClosePath);
+      }
+      
+      // 碰撞体模式切换副作用
+      if (oldState.collisionEditMode !== newState.collisionEditMode) {
+        this.updateCollisionModeUI(newState.collisionEditMode);
+      }
+      
+      // 动画模式切换副作用
+      if (oldState.animationEnabled !== newState.animationEnabled) {
+        this.updateAnimationUI(newState.animationEnabled);
+      }
+      
+      // 粒子模式切换副作用
+      if (oldState.particleEnabled !== newState.particleEnabled) {
+        this.updateParticleUI(newState.particleEnabled);
+      }
+    },
+
+    // UI更新副作用函数
+    updateToolUI(tool) {
+        document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+        const btn = document.getElementById(tool + '-btn');
+        if (btn) btn.classList.add('active');
+        
+        if (tool === 'brush') {
+          this.canvas.isDrawingMode = true;
+          this.canvas.freeDrawingBrush.color = this.currentState.currentColor;
+          this.canvas.freeDrawingBrush.width = this.currentState.currentStrokeWidth;
+          this.canvas.defaultCursor = 'crosshair';
+          this.canvas.selection = false;
+        } else {
+          this.canvas.isDrawingMode = false;
+          this.canvas.selection = (tool === 'select');
+          this.canvas.defaultCursor = tool === 'select' ? 'default' : 'crosshair';
+        }
+
+        // CAD工具的鼠标样式统一为十字准星
+        const cadTools = ['rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'arrow'];
+        if (cadTools.includes(tool)) {
+          this.canvas.defaultCursor = 'crosshair';
+        }
+        
+        document.getElementById('main-canvas').style.cursor = 
+          tool === 'eraser' ? 'cell' : (tool === 'select' ? 'default' : 'crosshair');
+      },
+
+    updateColorUI(color) {
+      document.querySelector('.color-btn').style.borderColor = color;
+      if (this.currentState.currentTool === 'brush') {
+        this.canvas.freeDrawingBrush.color = color;
+      }
+    },
+
+    updateStrokeWidthUI(width) {
+      document.querySelectorAll('.size-btn').forEach(b => 
+        b.classList.toggle('active', parseInt(b.dataset.size) === width)
+      );
+      if (this.currentState.currentTool === 'brush') {
+        this.canvas.freeDrawingBrush.width = width;
+      }
+    },
+
+    updateClosePathUI(enabled) {
+      const btn = document.getElementById('close-btn');
+      btn.classList.toggle('active', enabled);
+      btn.querySelector('span').textContent = enabled ? '闭' : '开';
+      showStatus(enabled ? '路径将闭合' : '路径将开放');
+    },
+
+    updateCollisionModeUI(enabled) {
+      const btn = document.getElementById('collision-btn');
+      btn.classList.toggle('active', enabled);
+      btn.textContent = enabled ? '◻️ 碰撞体 ✓' : '◻️ 碰撞体';
+      
+      if (!enabled) {
+        removeCollisionVertices();
+      } else {
+        const active = this.canvas.getActiveObject();
+        if (active) {
+          showCollisionVertices(active);
+        }
+      }
+    },
+
+    updateAnimationUI(enabled) {
+      document.getElementById('animation-btn').classList.toggle('active', enabled);
+      document.getElementById('anim-section').style.display = enabled ? 'block' : 'none';
+      document.getElementById('particle-btn').classList.remove('active');
+      document.getElementById('particle-section').style.display = 'none';
+      
+      if (!enabled && this.currentState.isPlaying) {
+        stopPlayback();
+      }
+      
+      toggleRightPanel(enabled, false);
+    },
+
+    updateParticleUI(enabled) {
+      document.getElementById('particle-btn').classList.toggle('active', enabled);
+      document.getElementById('particle-section').style.display = enabled ? 'block' : 'none';
+      document.getElementById('animation-btn').classList.remove('active');
+      document.getElementById('anim-section').style.display = 'none';
+      
+      toggleRightPanel(false, enabled);
+    }
+  };
+
+  // ========== 启动画面 ==========
+  setTimeout(() => {
+    const splash = document.getElementById('splash');
+    splash.classList.add('fade-out');
+    setTimeout(() => { splash.style.display = 'none'; }, 700);
+  }, 1800);
+
+  // ========== 初始化画布 ==========
+  function resizeCanvas() {
+    const container = document.getElementById('canvas-container');
+    const containerWidth = container.clientWidth;
+    const containerHeight = container.clientHeight;
+    const scale = Math.min(containerWidth / 960, containerHeight / 680);
+    
+    Effects.canvas.setWidth(960 * scale);
+    Effects.canvas.setHeight(680 * scale);
+    Effects.canvas.setZoom(scale);
+    Effects.canvas.renderAll();
+  }
+
+  function initCanvas() {
+    const container = document.getElementById('canvas-container');
+    Effects.canvas = new fabric.Canvas('main-canvas', {
+      width: 960,
+      height: 680,
+      backgroundColor: '#ffffff',
+      isDrawingMode: false,
+      selection: true,
+    });
+
+    Effects.canvas.freeDrawingBrush.color = Effects.currentState.currentColor;
+    Effects.canvas.freeDrawingBrush.width = Effects.currentState.currentStrokeWidth;
+
+    Effects.canvas.on('mouse:down', onMouseDown);
+    Effects.canvas.on('mouse:move', onMouseMove);
+    Effects.canvas.on('mouse:up', onMouseUp);
+    Effects.canvas.on('path:created', onPathCreated);
+    Effects.canvas.on('selection:created', onSelectionChanged);
+    Effects.canvas.on('selection:updated', onSelectionChanged);
+    Effects.canvas.on('selection:cleared', onSelectionCleared);
+    Effects.canvas.on('object:modified', onObjectModified);
+    Effects.canvas.on('object:moving', onObjectMoving);
+
+    // 键盘快捷键
+    document.addEventListener('keydown', onKeyDown);
+    
+    // 响应式适配
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+  }
+
+  function saveState() {
+    const state = JSON.stringify(Effects.canvas.toJSON());
+    Effects.dispatch(Actions.saveState(state));
+    updateUndoRedo();
+  }
+
+  function undo() {
+    if (Effects.currentState.undoStack.length === 0) return;
+    const state = Effects.currentState.undoStack[Effects.currentState.undoStack.length - 1];
+    Effects.dispatch(Actions.undo());
+    loadCanvasState(state);
+    updateUndoRedo();
+  }
+
+  function redo() {
+    if (Effects.currentState.redoStack.length === 0) return;
+    const state = Effects.currentState.redoStack[Effects.currentState.redoStack.length - 1];
+    Effects.dispatch(Actions.redo());
+    loadCanvasState(state);
+    updateUndoRedo();
+  }
+
+  function loadCanvasState(state) {
+    Effects.canvas.loadFromJSON(JSON.parse(state), () => {
+      Effects.canvas.renderAll();
+      updateHelpText();
+      removeCollisionVertices();
+    });
+  }
+
+  function updateUndoRedo() {
+    document.getElementById('undo-btn').disabled = Effects.currentState.undoStack.length === 0;
+    document.getElementById('redo-btn').disabled = Effects.currentState.redoStack.length === 0;
+  }
+
+  function onKeyDown(e) {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key === 'z') { e.preventDefault(); undo(); }
+      if (e.key === 'y') { e.preventDefault(); redo(); }
+    }
+    // 基础工具快捷键
+    if (e.key === 'b') Effects.dispatch(Actions.setTool('brush'));
+    if (e.key === 'e') Effects.dispatch(Actions.setTool('eraser'));
+    if (e.key === 'v') Effects.dispatch(Actions.setTool('select'));
+    if (e.key === 'c') { document.getElementById('color-picker').click(); }
+    if (e.key === 's' && !e.ctrlKey) { e.preventDefault(); toggleSaveLoad(); }
+    
+    // CAD工具快捷键（对齐AutoCAD习惯）
+    if (e.key === 'r' && e.ctrlKey === false) Effects.dispatch(Actions.setTool('rect')); // REC矩形
+    if (e.key === 'c' && e.ctrlKey === false) Effects.dispatch(Actions.setTool('circle')); // C圆形
+    if (e.key === 'l' && e.ctrlKey === false) Effects.dispatch(Actions.setTool('line')); // L直线
+    if (e.key === 'el' || (e.key === 'e' && e.shiftKey)) Effects.dispatch(Actions.setTool('ellipse')); // EL椭圆
+    if (e.key === 'pl' || (e.key === 'p' && e.shiftKey)) Effects.dispatch(Actions.setTool('polyline')); // PL多段线
+    if (e.key === 'pol' || (e.key === 'p' && e.ctrlKey)) Effects.dispatch(Actions.setTool('polygon')); // POL多边形
+    
+    // ESC取消绘制
+    if (e.key === 'Escape') {
+      const { drawingTempShape, drawingStartPoint, currentTool } = Effects.currentState;
+      if (drawingTempShape) {
+        Effects.canvas.remove(drawingTempShape);
+        Effects.canvas.renderAll();
+      }
+      if (drawingStartPoint) {
+        Effects.dispatch(Actions.cancelDrawingShape());
+        showStatus('已取消绘制');
+      }
+    }
+  }
+
+  // ========== 帮助文字 ==========
+  function updateHelpText() {
+    const el = document.getElementById('help-text');
+    el.style.display = canvas.getObjects().length === 0 ? 'block' : 'none';
+  }
+
+  // ========== 交互式画图 ==========
+  function onMouseDown(e) {
+    const target = Effects.canvas.findTarget(e.e);
+    const pointer = Effects.canvas.getPointer(e.e);
+    const { currentTool, drawingStartPoint, currentColor, currentStrokeWidth } = Effects.currentState;
+
+    // 橡皮擦工具
+    if (currentTool === 'eraser' && target) {
+      saveState();
+      Effects.canvas.remove(target);
+      Effects.canvas.renderAll();
+      updateHelpText();
+      return;
+    }
+
+    // 选择工具
+    if (currentTool === 'select') {
+      if (target) {
+        Effects.canvas.setActiveObject(target);
+        Effects.dispatch(Actions.setSelectedShape(target));
+      } else {
+        Effects.canvas.discardActiveObject();
+        Effects.dispatch(Actions.setSelectedShape(null));
+      }
+      Effects.canvas.renderAll();
+      return;
+    }
+
+    // CAD绘图工具处理
+    const cadTools = ['rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'arrow'];
+    if (cadTools.includes(currentTool)) {
+      // 第一次点击：设置起点
+      if (!drawingStartPoint) {
+        Effects.dispatch(Actions.setDrawingStartPoint({ x: pointer.x, y: pointer.y }));
+        showStatus(`已设置起点(${Math.round(pointer.x)}, ${Math.round(pointer.y)})，拖拽到目标位置`);
+      } else {
+        // 第二次点击：完成绘制
+        saveState();
+        // 创建对应图形
+        let shape;
+        const x1 = drawingStartPoint.x;
+        const y1 = drawingStartPoint.y;
+        const x2 = pointer.x;
+        const y2 = pointer.y;
+        const left = Math.min(x1, x2);
+        const top = Math.min(y1, y2);
+        const width = Math.abs(x2 - x1);
+        const height = Math.abs(y2 - y1);
+
+        switch (currentTool) {
+          case 'rect':
+            shape = new fabric.Rect({
+              left,
+              top,
+              width,
+              height,
+              fill: 'transparent',
+              stroke: currentColor,
+              strokeWidth: currentStrokeWidth,
+              selectable: true
+            });
+            break;
+          
+          case 'circle':
+            const radius = Math.max(width, height) / 2;
+            const cx = (x1 + x2) / 2;
+            const cy = (y1 + y2) / 2;
+            shape = new fabric.Circle({
+              left: cx - radius,
+              top: cy - radius,
+              radius,
+              fill: 'transparent',
+              stroke: currentColor,
+              strokeWidth: currentStrokeWidth,
+              selectable: true
+            });
+            break;
+          
+          case 'ellipse':
+            shape = new fabric.Ellipse({
+              left: left + width/2,
+              top: top + height/2,
+              rx: width/2,
+              ry: height/2,
+              originX: 'center',
+              originY: 'center',
+              fill: 'transparent',
+              stroke: currentColor,
+              strokeWidth: currentStrokeWidth,
+              selectable: true
+            });
+            break;
+          
+          case 'line':
+            shape = new fabric.Line([x1, y1, x2, y2], {
+              stroke: currentColor,
+              strokeWidth: currentStrokeWidth,
+              selectable: true
+            });
+            break;
+          
+          case 'arrow':
+            // 绘制带箭头的直线
+            const headLength = 15;
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const angle = Math.atan2(dy, dx);
+            shape = new fabric.Group([
+              new fabric.Line([x1, y1, x2, y2], {
+                stroke: currentColor,
+                strokeWidth: currentStrokeWidth
+              }),
+              new fabric.Line([
+                x2,
+                y2,
+                x2 - headLength * Math.cos(angle - Math.PI / 6),
+                y2 - headLength * Math.sin(angle - Math.PI / 6)
+              ], {
+                stroke: currentColor,
+                strokeWidth: currentStrokeWidth
+              }),
+              new fabric.Line([
+                x2,
+                y2,
+                x2 - headLength * Math.cos(angle + Math.PI / 6),
+                y2 - headLength * Math.sin(angle + Math.PI / 6)
+              ], {
+                stroke: currentColor,
+                strokeWidth: currentStrokeWidth
+              })
+            ], { selectable: true });
+            break;
+        }
+
+        if (shape) {
+          Effects.canvas.add(shape);
+          Effects.canvas.setActiveObject(shape);
+          Effects.canvas.renderAll();
+          showStatus(`${currentTool === 'rect' ? '矩形' : currentTool === 'circle' ? '圆形' : currentTool === 'line' ? '直线' : '图形'}绘制完成`);
+        }
+
+        Effects.dispatch(Actions.finishDrawingShape());
+      }
+    }
+  }
+
+  function onMouseMove(e) {
+    const { currentTool, drawingStartPoint, currentColor, currentStrokeWidth, drawingTempShape } = Effects.currentState;
+    
+    // 橡皮擦工具
+    if (currentTool === 'eraser') {
+      const target = Effects.canvas.findTarget(e.e);
+      if (target) {
+        Effects.canvas.remove(target);
+        Effects.canvas.renderAll();
+      }
+      return;
+    }
+
+    // CAD工具实时预览
+    const cadTools = ['rect', 'circle', 'ellipse', 'line', 'arrow'];
+    if (cadTools.includes(currentTool) && drawingStartPoint) {
+      const pointer = Effects.canvas.getPointer(e.e);
+      const x1 = drawingStartPoint.x;
+      const y1 = drawingStartPoint.y;
+      const x2 = pointer.x;
+      const y2 = pointer.y;
+      const left = Math.min(x1, x2);
+      const top = Math.min(y1, y2);
+      const width = Math.abs(x2 - x1);
+      const height = Math.abs(y2 - y1);
+
+      // 移除旧的临时图形
+      if (drawingTempShape) {
+        Effects.canvas.remove(drawingTempShape);
+      }
+
+      // 创建新的临时预览图形
+      let tempShape;
+      switch (currentTool) {
+        case 'rect':
+          tempShape = new fabric.Rect({
+            left,
+            top,
+            width,
+            height,
+            fill: 'transparent',
+            stroke: currentColor,
+            strokeWidth: currentStrokeWidth,
+            selectable: false,
+            evented: false,
+            opacity: 0.7
+          });
+          break;
+        
+        case 'circle':
+          const radius = Math.max(width, height) / 2;
+          const cx = (x1 + x2) / 2;
+          const cy = (y1 + y2) / 2;
+          tempShape = new fabric.Circle({
+            left: cx - radius,
+            top: cy - radius,
+            radius,
+            fill: 'transparent',
+            stroke: currentColor,
+            strokeWidth: currentStrokeWidth,
+            selectable: false,
+            evented: false,
+            opacity: 0.7
+          });
+          break;
+        
+        case 'ellipse':
+          tempShape = new fabric.Ellipse({
+            left: left + width/2,
+            top: top + height/2,
+            rx: width/2,
+            ry: height/2,
+            originX: 'center',
+            originY: 'center',
+            fill: 'transparent',
+            stroke: currentColor,
+            strokeWidth: currentStrokeWidth,
+            selectable: false,
+            evented: false,
+            opacity: 0.7
+          });
+          break;
+        
+        case 'line':
+          tempShape = new fabric.Line([x1, y1, x2, y2], {
+            stroke: currentColor,
+            strokeWidth: currentStrokeWidth,
+            selectable: false,
+            evented: false,
+            opacity: 0.7
+          });
+          break;
+        
+        case 'arrow':
+          const headLength = 15;
+          const dx = x2 - x1;
+          const dy = y2 - y1;
+          const angle = Math.atan2(dy, dx);
+          tempShape = new fabric.Group([
+            new fabric.Line([x1, y1, x2, y2], {
+              stroke: currentColor,
+              strokeWidth: currentStrokeWidth
+            }),
+            new fabric.Line([
+              x2,
+              y2,
+              x2 - headLength * Math.cos(angle - Math.PI / 6),
+              y2 - headLength * Math.sin(angle - Math.PI / 6)
+            ], {
+              stroke: currentColor,
+              strokeWidth: currentStrokeWidth
+            }),
+            new fabric.Line([
+              x2,
+              y2,
+              x2 - headLength * Math.cos(angle + Math.PI / 6),
+              y2 - headLength * Math.sin(angle + Math.PI / 6)
+            ], {
+              stroke: currentColor,
+              strokeWidth: currentStrokeWidth
+            })
+          ], { 
+            selectable: false, 
+            evented: false,
+            opacity: 0.7
+          });
+          break;
+      }
+
+      if (tempShape) {
+        Effects.canvas.add(tempShape);
+        Effects.canvas.renderAll();
+        Effects.dispatch(Actions.updateDrawingTempShape(tempShape));
+        
+        // 实时显示尺寸信息
+        const length = currentTool === 'line' || currentTool === 'arrow' 
+          ? Math.round(Math.sqrt(width*width + height*height))
+          : `${Math.round(width)}×${Math.round(height)}`;
+        showStatus(`尺寸：${length}，点击确认完成`);
+      }
+    }
+  }
+
+  function onMouseUp(e) {}
+
+  function onPathCreated(e) {
+    const path = e.path;
+    if (!path.path || path.path.length < 3) return;
+
+    Effects.canvas.remove(path);
+    const pts = extractPoints(path);
+    const simplified = pts.length > 10 ? simplifyPoints(pts, Effects.currentState.simplifyThreshold) : pts;
+    const pathStr = pointsToFabricPath(simplified, Effects.currentState.shouldClosePath);
+
+    const newPath = new fabric.Path(pathStr, {
+      stroke: Effects.currentState.currentColor,
+      strokeWidth: Effects.currentState.currentStrokeWidth,
+      fill: Effects.currentState.shouldClosePath ? (Effects.currentState.currentColor + '33') : 'transparent',
+      selectable: true,
+    });
+
+    Effects.canvas.add(newPath);
+    Effects.canvas.setActiveObject(newPath);
+    Effects.canvas.renderAll();
+
+    saveState();
+    Effects.dispatch(Actions.setCurrentPath(newPath));
+    Effects.dispatch(Actions.setLastPoints(simplified));
+
+    if (simplified.length > 3) {
+      showPreviewPanel();
+      updatePreviewCards();
+    }
+    updateHelpText();
+  }
+
+  function pointsToFabricPath(points, close) {
+    if (points.length === 0) return '';
+    let d = `M ${points[0].x} ${points[0].y}`;
+    for (let i = 1; i < points.length; i++) d += ` L ${points[i].x} ${points[i].y}`;
+    if (close) d += ' Z';
+    return d;
+  }
+
+  // ========== 选中/变换对象 ==========
+  function onSelectionChanged(e) {
+    selectedShape = canvas.getActiveObject();
+    // 多选时隐藏碰撞体顶点
+    if (collisionEditMode) {
+      if (selectedShape && selectedShape.type !== 'activeSelection') {
+        showCollisionVertices(selectedShape);
+      } else {
+        removeCollisionVertices();
+      }
+    }
+    updateCollisionInfo();
+  }
+
+  function onSelectionCleared() {
+    selectedShape = null;
+    removeCollisionVertices();
+    updateCollisionInfo();
+  }
+
+  function onObjectModified(e) {
+    saveState();
+    if (collisionEditMode) rebuildCollisionVertices(selectedShape);
+  }
+
+  function onObjectMoving(e) {
+    // 实时更新碰撞体顶点位置
+    if (collisionEditMode && selectedShape) {
+      rebuildCollisionVertices(selectedShape);
+    }
+  }
+
+  // ========== 碰撞体顶点 ==========
+  function showCollisionVertices(shape) {
+    removeCollisionVertices();
+    if (!shape) return;
+
+    const entries = getShapeVerticesWithSegIdx(shape);
+    entries.forEach((entry, i) => {
+      const el = document.createElement('div');
+      el.className = 'collision-vertex';
+      el.dataset.index = i;
+      el.dataset.segIdx = entry.segIdx;
+      el.style.left = entry.x + 'px';
+      el.style.top = entry.y + 'px';
+      el.addEventListener('mousedown', startDragVertex);
+      document.getElementById('canvas-container').appendChild(el);
+      vertexHandles.push(el);
+    });
+    collisionVertices = entries.map(e => ({ x: e.x, y: e.y }));
+  }
+
+  // 返回顶点及其对应的path段索引
+  function getShapeVerticesWithSegIdx(shape) {
+    const bounds = shape.getBoundingRect();
+    const scaleX = shape.scaleX || 1;
+    const scaleY = shape.scaleY || 1;
+
+    if (shape.type === 'ellipse') {
+      const cx = bounds.left + bounds.width / 2;
+      const cy = bounds.top + bounds.height / 2;
+      const rx = bounds.width / 2 * scaleX;
+      const ry = bounds.height / 2 * scaleY;
+      return [
+        { x: cx, y: cy - ry, segIdx: -1 },
+        { x: cx + rx, y: cy, segIdx: -1 },
+        { x: cx, y: cy + ry, segIdx: -1 },
+        { x: cx - rx, y: cy, segIdx: -1 },
+      ];
+    } else if (shape.type === 'polygon' && shape.points) {
+      return shape.points.map((p, i) => ({
+        x: bounds.left + p.x * scaleX,
+        y: bounds.top + p.y * scaleY,
+        segIdx: i,
+      }));
+    } else if (shape.type === 'path') {
+      // 路径：仅返回首尾端点（都有真实segIdx）
+      const all = extractPointsWithSegIdx(shape);
+      return all.length <= 2 ? all : [all[0], all[all.length - 1]];
+    }
+    return [
+      { x: bounds.left, y: bounds.top, segIdx: -1 },
+      { x: bounds.left + bounds.width, y: bounds.top, segIdx: -1 },
+      { x: bounds.left + bounds.width, y: bounds.top + bounds.height, segIdx: -1 },
+      { x: bounds.left, y: bounds.top + bounds.height, segIdx: -1 },
+    ];
+  }
+
+  function extractPointsWithSegIdx(path) {
+    const result = [];
+    if (!path.path) return result;
+    const sx = path.scaleX || 1, sy = path.scaleY || 1;
+    path.path.forEach((seg, idx) => {
+      if (seg[0] === 'M' || seg[0] === 'L') result.push({ x: seg[1] * sx, y: seg[2] * sy, segIdx: idx });
+      else if (seg[0] === 'Q') result.push({ x: seg[3] * sx, y: seg[4] * sy, segIdx: idx });
+      else if (seg[0] === 'C') result.push({ x: seg[5] * sx, y: seg[6] * sy, segIdx: idx });
+    });
+    return result;
+  }
+
+  function removeCollisionVertices() {
+    vertexHandles.forEach(el => el.remove());
+    vertexHandles = [];
+    collisionVertices = [];
+  }
+
+  function rebuildCollisionVertices(shape) {
+    removeCollisionVertices();
+    showCollisionVertices(shape);
+  }
+
+  function getShapeVertices(shape) {
+    const bounds = shape.getBoundingRect();
+    const scaleX = shape.scaleX || 1;
+    const scaleY = shape.scaleY || 1;
+
+    if (shape.type === 'ellipse') {
+      const cx = bounds.left + bounds.width / 2;
+      const cy = bounds.top + bounds.height / 2;
+      const rx = bounds.width / 2 * scaleX;
+      const ry = bounds.height / 2 * scaleY;
+      return [
+        { x: cx, y: cy - ry },
+        { x: cx + rx, y: cy },
+        { x: cx, y: cy + ry },
+        { x: cx - rx, y: cy },
+      ];
+    } else if (shape.type === 'polygon' && shape.points) {
+      return shape.points.map(p => ({
+        x: bounds.left + p.x * scaleX,
+        y: bounds.top + p.y * scaleY,
+      }));
+    } else if (shape.type === 'path') {
+      // 路径只取关键点：四角 + 首尾 + 中间采样（最多8个）
+      const all = extractPoints(shape);
+      if (all.length <= 4) return all;
+      const corners = [
+        { x: bounds.left, y: bounds.top },
+        { x: bounds.left + bounds.width, y: bounds.top },
+        { x: bounds.left + bounds.width, y: bounds.top + bounds.height },
+        { x: bounds.left, y: bounds.top + bounds.height },
+      ];
+      return [all[0], corners[0], corners[1], corners[2], corners[3], all[all.length - 1]];
+    }
+    return [
+      { x: bounds.left, y: bounds.top },
+      { x: bounds.left + bounds.width, y: bounds.top },
+      { x: bounds.left + bounds.width, y: bounds.top + bounds.height },
+      { x: bounds.left, y: bounds.top + bounds.height },
+    ];
+  }
+
+  function updateCollisionInfo() {
+    const info = document.getElementById('collision-info');
+    if (!selectedShape) {
+      info.innerHTML = '选中形状后显示';
+      return;
+    }
+    // 处理多选情况
+    if (selectedShape.type === 'activeSelection') {
+      info.innerHTML = `已选中 ${selectedShape.getObjects().length} 个形状`;
+      return;
+    }
+    const v = getShapeVertices(selectedShape);
+    const bounds = selectedShape.getBoundingRect();
+    info.innerHTML = `顶点: ${v.length}<br>尺寸: ${Math.round(bounds.width)}×${Math.round(bounds.height)}<br>类型: ${selectedShape.type}`;
+  }
+
+  let dragVertexIndex = -1;
+  let dragPathSegIndex = -1; // path segment index
+
+  function startDragVertex(e) {
+    e.stopPropagation();
+    dragVertexIndex = parseInt(e.target.dataset.index);
+    dragPathSegIndex = parseInt(e.target.dataset.segIdx || -1);
+
+    const onMove = (ev) => {
+      const rect = document.getElementById('canvas-container').getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+
+      if (collisionVertices[dragVertexIndex]) {
+        collisionVertices[dragVertexIndex] = { x, y };
+      }
+      if (vertexHandles[dragVertexIndex]) {
+        vertexHandles[dragVertexIndex].style.left = x + 'px';
+        vertexHandles[dragVertexIndex].style.top = y + 'px';
+      }
+
+      // 多边形：直接更新顶点
+      if (selectedShape && selectedShape.type === 'polygon' && selectedShape.points) {
+        const b = selectedShape.getBoundingRect();
+        const sx = selectedShape.scaleX || 1;
+        const sy = selectedShape.scaleY || 1;
+        selectedShape.points[dragVertexIndex] = {
+          x: (x - b.left) / sx,
+          y: (y - b.top) / sy,
+        };
+        selectedShape.setCoords();
+        canvas.renderAll();
+      }
+
+      // 路径：更新对应路径段的坐标
+      if (selectedShape && selectedShape.type === 'path' && selectedShape.path && dragPathSegIndex >= 0) {
+        const seg = selectedShape.path[dragPathSegIndex];
+        if (seg[0] === 'M') { seg[1] = x; seg[2] = y; }
+        else if (seg[0] === 'L') { seg[1] = x; seg[2] = y; }
+        else if (seg[0] === 'Q') { seg[3] = x; seg[4] = y; }
+        else if (seg[0] === 'C') { seg[5] = x; seg[6] = y; }
+        selectedShape.setCoords();
+        canvas.renderAll();
+      }
+    };
+
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      dragVertexIndex = -1;
+      dragPathSegIndex = -1;
+      saveState();
+    };
+
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }
+
+  // ========== 提取路径点 ==========
+  function extractPoints(path) {
+    const points = [];
+    if (!path.path) return points;
+    const sx = path.scaleX || 1, sy = path.scaleY || 1;
+    path.path.forEach(seg => {
+      if (seg[0] === 'M' || seg[0] === 'L') points.push({ x: seg[1] * sx, y: seg[2] * sy });
+      else if (seg[0] === 'Q') points.push({ x: seg[3] * sx, y: seg[4] * sy });
+      else if (seg[0] === 'C') points.push({ x: seg[5] * sx, y: seg[6] * sy });
+    });
+    return points;
+  }
+
+  // ========== Douglas-Peucker ==========
+  function simplifyPoints(points, tolerance) {
+    if (points.length <= 2) return points;
+    let maxDist = 0, maxIndex = 0;
+    const first = points[0], last = points[points.length - 1];
+    for (let i = 1; i < points.length - 1; i++) {
+      const d = perpDist(points[i], first, last);
+      if (d > maxDist) { maxDist = d; maxIndex = i; }
+    }
+    if (maxDist > tolerance) {
+      const l = simplifyPoints(points.slice(0, maxIndex + 1), tolerance);
+      const r = simplifyPoints(points.slice(maxIndex), tolerance);
+      return l.slice(0, -1).concat(r);
+    }
+    return [first, last];
+  }
+
+  function perpDist(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (len === 0) return Math.sqrt((p.x - a.x) ** 2 + (p.y - a.y) ** 2);
+    return Math.abs(dy * p.x - dx * p.y + b.x * a.y - b.y * a.x) / len;
+  }
+
+  // ========== 形状规整 ==========
+  function detectShapeType(points) {
+    if (points.length < 3) return 'unknown';
+    const s = simplifyPoints(points, simplifyThreshold);
+    const c = getCentroid(points);
+    const dists = points.map(p => Math.sqrt((p.x - c.x) ** 2 + (p.y - c.y) ** 2));
+    const avg = dists.reduce((a, b) => a + b, 0) / dists.length;
+    const variance = dists.reduce((a, d) => a + (d - avg) ** 2, 0) / dists.length;
+    const isRound = Math.sqrt(variance) / avg < 0.25;
+    const corners = countCorners(s);
+    if (isRound && corners <= 2) return 'circle';
+    if (corners <= 4) return 'polygon';
+    return 'complex';
+  }
+
+  function getCentroid(points) {
+    return { x: points.reduce((a, p) => a + p.x, 0) / points.length, y: points.reduce((a, p) => a + p.y, 0) / points.length };
+  }
+
+  function countCorners(points) {
+    if (points.length < 3) return 0;
+    let corners = 0;
+    const thresh = 30 * Math.PI / 180;
+    for (let i = 0; i < points.length; i++) {
+      const prev = points[(i - 1 + points.length) % points.length];
+      const curr = points[i];
+      const next = points[(i + 1) % points.length];
+      if (angleBetween(prev, curr, next) < Math.PI - thresh) corners++;
+    }
+    return corners;
+  }
+
+  function angleBetween(p1, p2, p3) {
+    const a = Math.sqrt((p2.x - p1.x) ** 2 + (p2.y - p1.y) ** 2);
+    const b = Math.sqrt((p3.x - p2.x) ** 2 + (p3.y - p2.y) ** 2);
+    const c = Math.sqrt((p3.x - p1.x) ** 2 + (p3.y - p1.y) ** 2);
+    if (a === 0 || b === 0) return 0;
+    return Math.acos((a * a + b * b - c * c) / (2 * a * b));
+  }
+
+  function makeShape(props = {}) {
+    return { fill: 'transparent', stroke: currentColor, strokeWidth: currentStrokeWidth, ...props };
+  }
+
+  function createRoundShape(original) {
+    const b = original.getBoundingRect();
+    const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+    const r = Math.max(b.width, b.height) / 2;
+    return new fabric.Ellipse(makeShape({ left: cx - r, top: cy - r, rx: r, ry: r }));
+  }
+
+  function createSharpShape(original) {
+    const s = simplifyPoints(lastPoints, simplifyThreshold);
+    if (s.length < 3) {
+      const obj = original.toObject();
+      obj.stroke = currentColor; obj.strokeWidth = currentStrokeWidth;
+      return fabric.util.enlivenObjects([obj])[0];
+    }
+    return new fabric.Polygon(s.map(p => ({ x: p.x, y: p.y })), makeShape({}));
+  }
+
+  function createAutoShape(original) {
+    const type = detectShapeType(lastPoints);
+    if (type === 'circle') return createRoundShape(original);
+    if (type === 'polygon') return createSharpShape(original);
+    const s = simplifyPoints(lastPoints, simplifyThreshold);
+    const pathStr = pointsToFabricPath(s, false);
+    return new fabric.Path(pathStr, makeShape({}));
+  }
+
+  // ========== 预览面板 ==========
+  function showPreviewPanel() {
+    document.getElementById('preview-panel').classList.add('visible');
+  }
+
+  function hidePreviewPanel() {
+    document.getElementById('preview-panel').classList.remove('visible');
+  }
+
+  function updatePreviewCards() {
+    if (!currentPath) return;
+    document.querySelectorAll('.preview-card').forEach(card => {
+      const pc = card.querySelector('canvas');
+      pc.width = 54; pc.height = 34;
+      const ctx = pc.getContext('2d');
+      ctx.clearRect(0, 0, 54, 34);
+      const b = currentPath.getBoundingRect();
+      const sx = 46 / b.width, sy = 26 / b.height, scale = Math.min(sx, sy, 1);
+      const ox = (54 - b.width * scale) / 2, oy = (34 - b.height * scale) / 2;
+      ctx.save();
+      ctx.translate(ox - b.left * scale, oy - b.top * scale);
+      ctx.scale(scale, scale);
+      const copy = currentPath.clone();
+      copy.set({ stroke: '#888', fill: 'transparent', strokeWidth: 2 / scale });
+      copy.setCoords();
+      copy.render(ctx);
+      ctx.restore();
+    });
+  }
+
+  // ========== 应用规整 ==========
+  function applySimplify(type) {
+    if (!currentPath) return;
+    saveState();
+    let newShape;
+    if (type === 'keep') {
+      newShape = currentPath.clone();
+      newShape.set({ fill: currentColor + '33', stroke: currentColor, strokeWidth: currentStrokeWidth });
+    } else if (type === 'round') newShape = createRoundShape(currentPath);
+    else if (type === 'sharp') newShape = createSharpShape(currentPath);
+    else if (type === 'auto') newShape = createAutoShape(currentPath);
+
+    canvas.remove(currentPath);
+    canvas.add(newShape);
+    canvas.setActiveObject(newShape);
+    canvas.renderAll();
+
+    document.querySelectorAll('.preview-card').forEach(c => c.classList.remove('selected'));
+    document.querySelector(`[data-type="${type}"]`).classList.add('selected');
+    document.getElementById('export-btn').disabled = false;
+    currentPath = null; lastPoints = [];
+    hidePreviewPanel();
+
+    if (collisionEditMode) { selectedShape = newShape; showCollisionVertices(newShape); updateCollisionInfo(); }
+    showStatus('规整完成！');
+  }
+
+  // ========== 工具切换 ==========
+  function setTool(tool) {
+    currentTool = tool;
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(tool + '-btn').classList.add('active');
+    if (tool === 'brush') {
+      canvas.isDrawingMode = true;
+      canvas.freeDrawingBrush.color = currentColor;
+      canvas.freeDrawingBrush.width = currentStrokeWidth;
+      canvas.defaultCursor = 'crosshair';
+      canvas.selection = false;
+    } else {
+      canvas.isDrawingMode = false;
+      canvas.selection = (tool === 'select');
+      canvas.defaultCursor = tool === 'select' ? 'default' : 'crosshair';
+    }
+    document.getElementById('main-canvas').style.cursor = tool === 'eraser' ? 'cell' : (tool === 'select' ? 'default' : 'crosshair');
+  }
+
+  function setColor(color) {
+    currentColor = color;
+    if (currentTool === 'brush') canvas.freeDrawingBrush.color = color;
+    document.querySelector('.color-btn').style.borderColor = color;
+  }
+
+  function setStrokeWidth(width) {
+    currentStrokeWidth = width;
+    if (currentTool === 'brush') canvas.freeDrawingBrush.width = width;
+    document.querySelectorAll('.size-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.size) === width));
+  }
+
+  // ========== 闭合开关 ==========
+  function toggleClose() {
+    shouldClosePath = !shouldClosePath;
+    const btn = document.getElementById('close-btn');
+    btn.classList.toggle('active', shouldClosePath);
+    btn.querySelector('span').textContent = shouldClosePath ? '闭' : '开';
+    showStatus(shouldClosePath ? '路径将闭合' : '路径将开放');
+  }
+
+  // ========== 碰撞体模式 ==========
+  function toggleCollisionMode() {
+    collisionEditMode = !collisionEditMode;
+    const btn = document.getElementById('collision-btn');
+    btn.classList.toggle('active', collisionEditMode);
+    btn.textContent = collisionEditMode ? '◻️ 碰撞体 ✓' : '◻️ 碰撞体';
+    if (!collisionEditMode) { removeCollisionVertices(); }
+    else {
+      const active = canvas.getActiveObject();
+      if (active) { selectedShape = active; showCollisionVertices(active); updateCollisionInfo(); }
+    }
+    toggleRightPanel(false, false);
+  }
+
+  // ========== 动画系统 ==========
+  function toggleAnimation() {
+    animationEnabled = !animationEnabled;
+    document.getElementById('animation-btn').classList.toggle('active', animationEnabled);
+    document.getElementById('anim-section').style.display = animationEnabled ? 'block' : 'none';
+    if (animationEnabled) { particleEnabled = false; document.getElementById('particle-btn').classList.remove('active'); document.getElementById('particle-section').style.display = 'none'; }
+    if (!animationEnabled) stopPlayback();
+    toggleRightPanel(animationEnabled, false);
+  }
+
+  function selectFrame(frame) {
+    if (frame < 0 || frame >= Effects.currentState.keyframes.length || frame === Effects.currentState.currentFrame) return;
+    // 切换帧前自动保存当前帧的修改
+    const canvasState = JSON.stringify(Effects.canvas.toJSON());
+    Effects.dispatch(Actions.selectFrame({ frame, canvasState }));
+    
+    document.querySelectorAll('.keyframe-slot').forEach((s, i) => {
+      s.classList.toggle('current', i === Effects.currentState.currentFrame);
+      s.classList.toggle('filled', Effects.currentState.keyframes[i] !== null);
+    });
+    document.getElementById('frame-count').textContent = `${Effects.currentState.currentFrame + 1} / ${Effects.currentState.keyframes.length}`;
+
+    if (Effects.currentState.keyframes[frame]) {
+      loadCanvasState(Effects.currentState.keyframes[frame]);
+    }
+    updateHelpText();
+  }
+
+  function saveKeyframe() {
+    const canvasState = JSON.stringify(Effects.canvas.toJSON());
+    Effects.dispatch(Actions.saveKeyframe(canvasState));
+    document.querySelectorAll('.keyframe-slot')[Effects.currentState.currentFrame].classList.add('filled');
+    showStatus(`帧 ${Effects.currentState.currentFrame + 1} 已保存`);
+  }
+
+  function playAnimation() {
+    if (Effects.currentState.isPlaying) { stopPlayback(); return; }
+    Effects.dispatch(Actions.togglePlay());
+    document.getElementById('play-btn').textContent = '⏸ 暂停';
+    document.getElementById('play-btn').classList.add('playing');
+
+    let frameIdx = 0;
+    const playLoop = () => {
+      if (!Effects.currentState.isPlaying) return;
+      if (Effects.currentState.keyframes[frameIdx]) loadCanvasState(Effects.currentState.keyframes[frameIdx]);
+      frameIdx = (frameIdx + 1) % Effects.currentState.keyframes.length;
+      if (frameIdx === 0 && !Effects.currentState.loopAnimation) { stopPlayback(); return; }
+      Effects.currentState.playTimer = setTimeout(playLoop, 500);
+    };
+    playLoop();
+  }
+
+  function stopPlayback() {
+    Effects.dispatch(Actions.togglePlay());
+    if (Effects.currentState.playTimer) {
+      clearTimeout(Effects.currentState.playTimer);
+    }
+    const btn = document.getElementById('play-btn');
+    btn.textContent = '▶️ 播放';
+    btn.classList.remove('playing');
+  }
+
+  // ========== 粒子系统 ==========
+  function toggleParticle() {
+    particleEnabled = !particleEnabled;
+    document.getElementById('particle-btn').classList.toggle('active', particleEnabled);
+    document.getElementById('particle-section').style.display = particleEnabled ? 'block' : 'none';
+    if (particleEnabled) { animationEnabled = false; document.getElementById('animation-btn').classList.remove('active'); document.getElementById('anim-section').style.display = 'none'; }
+    toggleRightPanel(false, particleEnabled);
+  }
+
+  function setParticlePreset(preset) {
+    Effects.dispatch(Actions.setParticlePreset(preset));
+    const configs = {
+      sparkle: { color: '#FFD700', shape: 'circle', density: 30, speed: 8 },
+      smoke: { color: '#888888', shape: 'circle', density: 50, speed: 2 },
+      confetti: { color: 'random', shape: 'rect', density: 40, speed: 6 },
+      star: { color: '#FF6B6B', shape: 'star', density: 20, speed: 4 },
+    };
+    const cfg = configs[preset] || configs.sparkle;
+    document.getElementById('particle-density').value = cfg.density;
+    document.getElementById('particle-speed').value = cfg.speed;
+    Effects.dispatch(Actions.updateParticleConfig(cfg));
+  }
+
+  function previewParticles() {
+    const active = Effects.canvas.getActiveObject();
+    if (!active) { showStatus('先选中一个形状'); return; }
+    const b = active.getBoundingRect();
+    const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+    spawnParticles(cx, cy);
+  }
+
+  function spawnParticles(cx, cy) {
+    const density = Effects.currentState.particleConfig.density;
+    const speed = Effects.currentState.particleConfig.speed;
+    const color = Effects.currentState.particleConfig.color === 'random' ? ['#FFD700', '#FF6B6B', '#4CAF50', '#2196F3', '#9C27B0'][Math.floor(Math.random() * 5)] : Effects.currentState.particleConfig.color;
+    const particles = [];
+
+    for (let i = 0; i < density; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const vel = speed * (0.5 + Math.random());
+      const vx = Math.cos(angle) * vel, vy = Math.sin(angle) * vel - 2;
+      let p;
+      if (Effects.currentState.particleConfig.shape === 'rect') {
+        p = new fabric.Rect({ left: cx, top: cy, width: 4, height: 4, fill: color, opacity: 1, selectable: false, evented: false });
+      } else {
+        p = new fabric.Circle({ left: cx, top: cy, radius: 2 + Math.random() * 3, fill: color, opacity: 1, selectable: false, evented: false });
+      }
+      Effects.canvas.add(p);
+      particles.push({ obj: p, vx, vy, life: 1, decay: 0.015 + Math.random() * 0.01 });
+    }
+
+    Effects.canvas.renderAll();
+
+    const animate = () => {
+      let alive = false;
+      particles.forEach(p => {
+        if (p.life <= 0) return;
+        p.obj.set({ left: p.obj.left + p.vx, top: p.obj.top + p.vy, opacity: p.life * 0.8 });
+        p.vy += 0.15; // gravity
+        p.life -= p.decay;
+        if (p.life > 0) alive = true;
+        else Effects.canvas.remove(p.obj);
+      });
+      Effects.canvas.renderAll();
+      if (alive) requestAnimationFrame(animate);
+    };
+    animate();
+  }
+
+  // ========== 右侧面板切换 ==========
+  function toggleRightPanel(showAnim, showParticle) {
+    const panel = document.getElementById('right-panel');
+    const shouldShow = (animationEnabled || particleEnabled) && !(animationEnabled && particleEnabled);
+    panel.classList.toggle('visible', shouldShow);
+  }
+
+  // ========== 存储/加载 ==========
+  function toggleSaveLoad() {
+    const panel = document.getElementById('save-load-panel');
+    panel.classList.toggle('visible');
+    if (panel.classList.contains('visible')) renderSaveList();
+  }
+
+  function saveToLocal() {
+    const name = `画布 ${new Date().toLocaleTimeString()}`;
+    const state = JSON.stringify(canvas.toJSON());
+    const saves = JSON.parse(localStorage.getItem('shapelab_saves') || '[]');
+    saves.unshift({ name, state, time: Date.now() });
+    if (saves.length > 10) saves.pop();
+    localStorage.setItem('shapelab_saves', JSON.stringify(saves));
+    showStatus('已保存！');
+    renderSaveList();
+  }
+
+  function loadFromLocal(idx) {
+    const saves = JSON.parse(localStorage.getItem('shapelab_saves') || '[]');
+    if (saves[idx]) {
+      saveState();
+      loadCanvasState(saves[idx].state);
+      canvas.renderAll();
+      document.getElementById('save-load-panel').classList.remove('visible');
+      showStatus(`已加载: ${saves[idx].name}`);
+    }
+  }
+
+  function deleteFromLocal(idx) {
+    const saves = JSON.parse(localStorage.getItem('shapelab_saves') || '[]');
+    saves.splice(idx, 1);
+    localStorage.setItem('shapelab_saves', JSON.stringify(saves));
+    renderSaveList();
+    showStatus('已删除');
+  }
+
+  function newCanvas() {
+    if (canvas.getObjects().length === 0) return;
+    saveState();
+    canvas.clear();
+    canvas.backgroundColor = '#ffffff';
+    canvas.renderAll();
+    undoStack = []; redoStack = [];
+    updateUndoRedo();
+    hidePreviewPanel();
+    document.getElementById('export-btn').disabled = true;
+    keyframes = [null]; currentFrame = 0; selectFrame(0);
+    selectedShape = null; updateCollisionInfo();
+    updateHelpText();
+    document.getElementById('save-load-panel').classList.remove('visible');
+    showStatus('新建空白画布');
+  }
+
+  function renderSaveList() {
+    const saves = JSON.parse(localStorage.getItem('shapelab_saves') || '[]');
+    const list = document.getElementById('save-list');
+    if (saves.length === 0) { list.innerHTML = '<div style="font-size:11px;color:#ccc;text-align:center;padding:8px">暂无保存</div>'; return; }
+    list.innerHTML = saves.map((s, i) => `
+      <div class="save-item" onclick="loadFromLocal(${i})">
+        <span>${s.name}</span>
+        <span class="del" onclick="event.stopPropagation();deleteFromLocal(${i})">✕</span>
+      </div>
+    `).join('');
+  }
+
+  // ========== 导出 ==========
+  function showExportModal() { document.getElementById('export-modal').classList.add('visible'); }
+  function hideExportModal() { document.getElementById('export-modal').classList.remove('visible'); }
+
+  function exportPNG() {
+    hideExportModal();
+    canvas.discardActiveObject();
+    canvas.renderAll();
+    canvas.clone(cloned => {
+      cloned.setBackgroundColor(transparentExport ? 'transparent' : '#ffffff', () => {
+        const url = cloned.toDataURL({ format: 'png', quality: 1, multiplier: 2 });
+        const a = document.createElement('a'); a.download = `shapelab-${Date.now()}.png`; a.href = url; a.click();
+        showStatus('PNG 已下载！');
+      });
+    });
+  }
+
+  function exportSVG() {
+    hideExportModal();
+    canvas.discardActiveObject();
+    canvas.renderAll();
+    const svg = canvas.toSVG();
+    const blob = new Blob([svg], { type: 'image/svg+xml' });
+    saveAs(blob, `shapelab-${Date.now()}.svg`);
+    showStatus('SVG 已下载！');
+  }
+
+  function exportGIF() {
+    const progressEl = document.getElementById('gif-progress');
+    const fillEl = document.getElementById('gif-fill');
+    const statusEl = document.getElementById('gif-status');
+    const btn = document.getElementById('do-gif');
+
+    progressEl.classList.add('visible');
+    btn.disabled = true;
+    btn.textContent = '生成中...';
+
+    const scale = parseFloat(document.getElementById('gif-size').value);
+    const fps = parseInt(document.getElementById('gif-fps').value);
+    const delay = 1000 / fps;
+    const framesToExport = keyframes.filter(k => k !== null);
+
+    if (framesToExport.length === 0) {
+      framesToExport.push(JSON.stringify(canvas.toJSON()));
+    }
+
+    const gifW = Math.round(960 * scale);
+    const gifH = Math.round(680 * scale);
+
+    const gif = new GIF({ workers: 2, quality: 8, width: gifW, height: gifH, workerScript: 'https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.worker.js' });
+
+    let processed = 0;
+
+    // 先保存当前主画布状态
+    const mainCanvasState = JSON.stringify(canvas.toJSON());
+    
+    framesToExport.forEach((frameState, idx) => {
+      canvas.loadFromJSON(JSON.parse(frameState), () => {
+        canvas.renderAll();
+        // 使用clone的画布来处理缩放，不修改主画布尺寸
+        canvas.clone(cloned => {
+          cloned.setWidth(gifW); 
+          cloned.setHeight(gifH);
+          cloned.setZoom(scale);
+          const img = cloned.toDataURL({ format: 'png', multiplier: 1 });
+          gif.addFrame(img, { delay, copy: true });
+          processed++;
+          fillEl.style.width = (processed / framesToExport.length * 80) + '%';
+          statusEl.textContent = `处理帧 ${processed}/${framesToExport.length}...`;
+          if (processed === framesToExport.length) {
+            fillEl.style.width = '90%';
+            statusEl.textContent = '编码中...';
+            gif.render();
+          }
+        });
+      });
+    });
+
+    gif.on('progress', p => {
+      fillEl.style.width = (90 + p * 10) + '%';
+      statusEl.textContent = `编码 ${Math.round(p * 100)}%`;
+    });
+
+    gif.on('finished', blob => {
+      saveAs(blob, `shapelab-${Date.now()}.gif`);
+      // 恢复主画布原始状态
+      loadCanvasState(mainCanvasState);
+      progressEl.classList.remove('visible');
+      btn.disabled = false;
+      btn.textContent = '🎬 生成 GIF';
+      fillEl.style.width = '0%';
+      showStatus('GIF 已下载！');
+    });
+  }
+
+  // ========== 清空 ==========
+  function clearCanvas() {
+    if (canvas.getObjects().length === 0) return;
+    saveState();
+    canvas.clear();
+    canvas.backgroundColor = '#ffffff';
+    canvas.renderAll();
+    hidePreviewPanel();
+    removeCollisionVertices();
+    document.getElementById('export-btn').disabled = true;
+    keyframes = [null]; currentFrame = 0; selectFrame(0);
+    selectedShape = null; updateCollisionInfo();
+    updateHelpText();
+    showStatus('画布已清空');
+  }
+
+  // ========== 状态提示 ==========
+  function showStatus(msg) {
+    const el = document.getElementById('status');
+    el.textContent = msg;
+    el.classList.add('visible');
+    setTimeout(() => el.classList.remove('visible'), 2200);
+  }
+
+  // ========== 事件绑定 ==========
+  document.getElementById('brush-btn').addEventListener('click', () => setTool('brush'));
+  document.getElementById('eraser-btn').addEventListener('click', () => setTool('eraser'));
+  document.getElementById('clear-btn').addEventListener('click', clearCanvas);
+  document.getElementById('export-btn').addEventListener('click', showExportModal);
+  document.getElementById('collision-btn').addEventListener('click', toggleCollisionMode);
+  document.getElementById('undo-btn').addEventListener('click', undo);
+  document.getElementById('redo-btn').addEventListener('click', redo);
+
+  document.getElementById('save-btn').addEventListener('click', toggleSaveLoad);
+  document.getElementById('load-btn').addEventListener('click', toggleSaveLoad);
+  document.getElementById('do-save').addEventListener('click', saveToLocal);
+  document.getElementById('do-new').addEventListener('click', newCanvas);
+
+  document.getElementById('color-picker').addEventListener('input', e => setColor(e.target.value));
+  document.getElementById('color-picker').addEventListener('click', e => e.stopPropagation());
+  document.querySelectorAll('.size-btn').forEach(btn => btn.addEventListener('click', () => setStrokeWidth(parseInt(btn.dataset.size))));
+  document.getElementById('close-btn').addEventListener('click', toggleClose);
+
+  document.getElementById('transparent-toggle').addEventListener('click', function() { this.classList.toggle('on'); transparentExport = this.classList.contains('on'); });
+
+  document.getElementById('do-png').addEventListener('click', exportPNG);
+  document.getElementById('do-svg').addEventListener('click', exportSVG);
+  document.getElementById('do-cancel').addEventListener('click', hideExportModal);
+  document.getElementById('do-cancel2').addEventListener('click', hideExportModal);
+  document.getElementById('do-gif').addEventListener('click', exportGIF);
+
+  document.querySelectorAll('.modal-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.modal-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('tab-image').style.display = tab.dataset.tab === 'image' ? 'block' : 'none';
+      document.getElementById('tab-gif').style.display = tab.dataset.tab === 'gif' ? 'block' : 'none';
+    });
+  });
+
+  document.querySelectorAll('.preview-card').forEach(card => card.addEventListener('click', () => applySimplify(card.dataset.type)));
+
+  // 动画
+  document.getElementById('animation-btn').addEventListener('click', toggleAnimation);
+  document.querySelectorAll('.keyframe-slot').forEach(slot => {
+    slot.addEventListener('click', () => {
+      if (slot.classList.contains('filled') && parseInt(slot.dataset.frame) !== currentFrame) {
+        selectFrame(parseInt(slot.dataset.frame));
+      } else {
+        saveKeyframe();
+      }
+    });
+  });
+  document.getElementById('play-btn').addEventListener('click', playAnimation);
+  document.getElementById('prev-frame-btn').addEventListener('click', () => selectFrame(currentFrame - 1));
+  document.getElementById('next-frame-btn').addEventListener('click', () => selectFrame(currentFrame + 1));
+  document.getElementById('loop-check').addEventListener('change', e => loopAnimation = e.target.checked);
+
+  // 粒子
+  document.getElementById('particle-btn').addEventListener('click', toggleParticle);
+  document.querySelectorAll('.preset-btn').forEach(btn => btn.addEventListener('click', () => setParticlePreset(btn.dataset.preset)));
+  document.getElementById('particle-density').addEventListener('input', e => particleConfig.density = parseInt(e.target.value));
+  document.getElementById('particle-speed').addEventListener('input', e => particleConfig.speed = parseInt(e.target.value));
+  document.getElementById('preview-particle-btn').addEventListener('click', previewParticles);
+
+  // 初始化颜色按钮边框
+  document.querySelector('.color-btn').style.borderColor = currentColor;
+
+  // ========== 启动 ==========
+  initCanvas();
+  updateHelpText();
+  updateUndoRedo();
+  selectFrame(0);
+  showStatus('画一个形状试试，按 S 存储');
+
+})();
+</script>
+
+</body>
+</html>
