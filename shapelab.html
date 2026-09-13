@@ -678,6 +678,107 @@
     }
 
     .collision-vertex:hover { background: #1976D2; transform: translate(-50%, -50%) scale(1.4); }
+
+    /* ========== 捕捉指示器 ========== */
+    #snap-indicator {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border: 2px solid #FF5722;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 100;
+      display: none;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 8px rgba(255, 87, 34, 0.6);
+    }
+    #snap-indicator.visible { display: block; }
+    #snap-label {
+      position: absolute;
+      font-size: 10px;
+      color: #FF5722;
+      background: white;
+      padding: 1px 4px;
+      border-radius: 2px;
+      pointer-events: none;
+      z-index: 101;
+      display: none;
+      white-space: nowrap;
+    }
+    #snap-label.visible { display: block; }
+
+    /* ========== 图层面板 ========== */
+    #layer-panel {
+      position: absolute;
+      bottom: 70px;
+      right: 12px;
+      background: rgba(255,255,255,0.97);
+      border: 1px solid #eee;
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+      z-index: 20;
+      display: none;
+      min-width: 200px;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    #layer-panel.visible { display: block; }
+    .layer-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-radius: 4px;
+      margin-bottom: 4px;
+      font-size: 12px;
+      cursor: pointer;
+      background: #f9f9f9;
+    }
+    .layer-item.active { background: #e3f2fd; border-left: 3px solid #1976D2; }
+    .layer-item:hover { background: #f0f0f0; }
+    .layer-name { flex: 1; margin-right: 8px; }
+    .layer-actions { display: flex; gap: 4px; }
+    .layer-btn-sm {
+      padding: 2px 6px;
+      border: none;
+      background: none;
+      cursor: pointer;
+      font-size: 11px;
+      opacity: 0.6;
+    }
+    .layer-btn-sm:hover { opacity: 1; }
+    .layer-btn-sm.hidden { opacity: 0.3; }
+    #add-layer-btn {
+      width: 100%;
+      padding: 6px;
+      border: 1px dashed #ccc;
+      border-radius: 4px;
+      background: none;
+      font-size: 12px;
+      cursor: pointer;
+      margin-top: 4px;
+      color: #666;
+    }
+    #add-layer-btn:hover { background: #f5f5f5; }
+
+    /* ========== 尺寸标注类型切换 ========== */
+    .dim-type-toggle {
+      display: flex;
+      gap: 4px;
+      margin-top: 8px;
+    }
+    .dim-type-btn {
+      flex: 1;
+      padding: 4px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      background: white;
+      font-size: 10px;
+      cursor: pointer;
+      text-align: center;
+    }
+    .dim-type-btn.active { background: #e3f2fd; border-color: #1976D2; color: #1976D2; }
   </style>
 </head>
 <body>
@@ -728,9 +829,18 @@
     <button class="tool-btn" id="polyline-btn" title="多段线 (PL)">╚╝</button>
     <button class="tool-btn" id="polygon-btn" title="多边形 (POL)">⬡</button>
     <button class="tool-btn" id="arrow-btn" title="箭头 (ARR)">↗</button>
+    <button class="tool-btn" id="dimension-btn" title="标注 (D)">📏</button>
+</div>
+<div class="tool-divider"></div>
+<div class="tool-group" title="布尔运算">
+    <button class="tool-btn" id="union-btn" title="并集 (U)">➕</button>
+    <button class="tool-btn" id="difference-btn" title="差集 (D)">➖</button>
+    <button class="tool-btn" id="intersection-btn" title="交集 (I)">✖️</button>
 </div>
     <div class="tool-divider"></div>
     <div class="tool-group">
+      <button class="size-btn" id="snap-btn" title="智能捕捉 (T)">🎯</button>
+      <button class="size-btn" id="layer-btn" title="图层管理 (L)">📑</button>
       <label class="color-btn" title="选颜色 (C)">
         <input type="color" id="color-picker" value="#333333">
       </label>
@@ -813,6 +923,35 @@
       <button class="tl-btn" id="preview-particle-btn" style="margin-top:6px;width:100%">👁 预览粒子</button>
     </div>
 
+    <!-- 形状参数编辑面板 -->
+    <div class="panel-section" id="shape-properties-panel" style="display:none">
+      <h4>⚙️ 形状属性</h4>
+      <div class="panel-row">
+        <span>位置 X</span>
+        <input type="number" id="shape-x" style="width:80px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px">
+      </div>
+      <div class="panel-row">
+        <span>位置 Y</span>
+        <input type="number" id="shape-y" style="width:80px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px">
+      </div>
+      <div id="shape-specific-properties">
+        <!-- 不同形状的特定属性将动态生成 -->
+      </div>
+      <div class="panel-row">
+        <span>填充颜色</span>
+        <input type="color" id="shape-fill" style="width:40px;height:20px;padding:0;border:none;border-radius:4px">
+      </div>
+      <div class="panel-row">
+        <span>描边颜色</span>
+        <input type="color" id="shape-stroke" style="width:40px;height:20px;padding:0;border:none;border-radius:4px">
+      </div>
+      <div class="panel-row">
+        <span>描边宽度</span>
+        <input type="number" min="1" max="50" id="shape-stroke-width" style="width:80px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px">
+      </div>
+      <button class="tl-btn" id="apply-shape-properties" style="margin-top:8px;width:100%">✓ 应用修改</button>
+    </div>
+
     <!-- 碰撞体面板 -->
     <div class="panel-section">
       <h4>◻️ 碰撞体信息</h4>
@@ -823,6 +962,16 @@
   </div>
 
   <div id="status"></div>
+  
+  <!-- 捕捉指示器 -->
+  <div id="snap-indicator"></div>
+  <div id="snap-label"></div>
+  
+  <!-- 图层面板 -->
+  <div id="layer-panel">
+    <div id="layer-list"></div>
+    <button id="add-layer-btn">+ 新建图层</button>
+  </div>
 </div>
 
 <!-- 导出弹窗 -->
@@ -905,6 +1054,20 @@
     drawingTempShape: null,
     drawingPoints: [],
     
+    // 尺寸标注状态
+    dimensionMode: false,
+    dimensionType: 'length',
+    
+    // 智能捕捉状态
+    snapEnabled: true,
+    snapDistance: 15,
+    snapTypes: ['endpoint', 'midpoint', 'center', 'intersection', 'perpendicular', 'tangent'],
+    currentSnapPoint: null,
+    
+    // 图层管理状态
+    layers: [{ id: 'default', name: '默认图层', visible: true, locked: false, objects: [] }],
+    currentLayerId: 'default',
+    
     // 碰撞体状态
     collisionEditMode: false,
     collisionVertices: [],
@@ -947,9 +1110,26 @@
     SET_LAST_POINTS: 'SET_LAST_POINTS',
     SET_SELECTED_SHAPE: 'SET_SELECTED_SHAPE',
     SET_DRAWING_START_POINT: 'SET_DRAWING_START_POINT',
+    SET_DRAWING_POINTS: 'SET_DRAWING_POINTS',
     UPDATE_DRAWING_TEMP_SHAPE: 'UPDATE_DRAWING_TEMP_SHAPE',
     FINISH_DRAWING_SHAPE: 'FINISH_DRAWING_SHAPE',
     CANCEL_DRAWING_SHAPE: 'CANCEL_DRAWING_SHAPE',
+    
+    // 尺寸标注类
+    TOGGLE_DIMENSION_MODE: 'TOGGLE_DIMENSION_MODE',
+    SET_DIMENSION_TYPE: 'SET_DIMENSION_TYPE',
+    
+    // 智能捕捉类
+    TOGGLE_SNAP: 'TOGGLE_SNAP',
+    SET_SNAP_TYPES: 'SET_SNAP_TYPES',
+    SET_CURRENT_SNAP_POINT: 'SET_CURRENT_SNAP_POINT',
+    
+    // 图层管理类
+    ADD_LAYER: 'ADD_LAYER',
+    REMOVE_LAYER: 'REMOVE_LAYER',
+    SWITCH_LAYER: 'SWITCH_LAYER',
+    TOGGLE_LAYER_VISIBILITY: 'TOGGLE_LAYER_VISIBILITY',
+    TOGGLE_LAYER_LOCK: 'TOGGLE_LAYER_LOCK',
     
     // 碰撞体类
     TOGGLE_COLLISION_MODE: 'TOGGLE_COLLISION_MODE',
@@ -990,6 +1170,13 @@
     updateDrawingTempShape: (shape) => ({ type: ActionType.UPDATE_DRAWING_TEMP_SHAPE, payload: shape }),
     finishDrawingShape: () => ({ type: ActionType.FINISH_DRAWING_SHAPE }),
     cancelDrawingShape: () => ({ type: ActionType.CANCEL_DRAWING_SHAPE }),
+    toggleDimensionMode: () => ({ type: ActionType.TOGGLE_DIMENSION_MODE }),
+    setDimensionType: (type) => ({ type: ActionType.SET_DIMENSION_TYPE, payload: type }),
+    toggleSnap: () => ({ type: ActionType.TOGGLE_SNAP }),
+    setSnapTypes: (types) => ({ type: ActionType.SET_SNAP_TYPES, payload: types }),
+    setCurrentSnapPoint: (point) => ({ type: ActionType.SET_CURRENT_SNAP_POINT, payload: point }),
+    addLayer: (layer) => ({ type: ActionType.ADD_LAYER, payload: layer }),
+    switchLayer: (layerId) => ({ type: ActionType.SWITCH_LAYER, payload: layerId }),
     toggleCollisionMode: () => ({ type: ActionType.TOGGLE_COLLISION_MODE }),
     setCollisionVertices: (vertices) => ({ type: ActionType.SET_COLLISION_VERTICES, payload: vertices }),
     setVertexHandles: (handles) => ({ type: ActionType.SET_VERTEX_HANDLES, payload: handles }),
@@ -998,7 +1185,7 @@
     redo: () => ({ type: ActionType.REDO }),
     toggleAnimation: () => ({ type: ActionType.TOGGLE_ANIMATION }),
     selectFrame: (frame) => ({ type: ActionType.SELECT_FRAME, payload: frame }),
-    saveKeyframe: () => ({ type: ActionType.SAVE_KEYFRAME }),
+    saveKeyframe: (canvasState) => ({ type: ActionType.SAVE_KEYFRAME, payload: canvasState }),
     togglePlay: () => ({ type: ActionType.TOGGLE_PLAY }),
     setLoopAnimation: (enabled) => ({ type: ActionType.SET_LOOP_ANIMATION, payload: enabled }),
     toggleParticle: () => ({ type: ActionType.TOGGLE_PARTICLE }),
@@ -1054,6 +1241,9 @@
       case ActionType.SET_DRAWING_START_POINT:
         return Object.freeze({ ...state, drawingStartPoint: action.payload });
       
+      case ActionType.SET_DRAWING_POINTS:
+        return Object.freeze({ ...state, drawingPoints: Object.freeze([...action.payload]) });
+      
       case ActionType.UPDATE_DRAWING_TEMP_SHAPE:
         return Object.freeze({ ...state, drawingTempShape: action.payload });
       
@@ -1072,6 +1262,39 @@
           drawingTempShape: null,
           drawingPoints: []
         });
+
+      // 尺寸标注处理
+      case ActionType.TOGGLE_DIMENSION_MODE:
+        return Object.freeze({
+          ...state,
+          dimensionMode: !state.dimensionMode,
+          currentTool: state.dimensionMode ? 'brush' : 'dimension',
+          drawingStartPoint: null,
+          drawingTempShape: null
+        });
+      
+      case ActionType.SET_DIMENSION_TYPE:
+        return Object.freeze({ ...state, dimensionType: action.payload });
+
+      // 智能捕捉处理
+      case ActionType.TOGGLE_SNAP:
+        return Object.freeze({ ...state, snapEnabled: !state.snapEnabled });
+      
+      case ActionType.SET_SNAP_TYPES:
+        return Object.freeze({ ...state, snapTypes: Object.freeze([...action.payload]) });
+      
+      case ActionType.SET_CURRENT_SNAP_POINT:
+        return Object.freeze({ ...state, currentSnapPoint: action.payload });
+
+      // 图层管理处理
+      case ActionType.ADD_LAYER:
+        return Object.freeze({
+          ...state,
+          layers: Object.freeze([...state.layers, action.payload])
+        });
+      
+      case ActionType.SWITCH_LAYER:
+        return Object.freeze({ ...state, currentLayerId: action.payload });
 
       // 碰撞体类处理
       case ActionType.TOGGLE_COLLISION_MODE:
@@ -1120,14 +1343,17 @@
         });
       
       case ActionType.SELECT_FRAME:
-        if (action.payload < 0 || action.payload >= state.keyframes.length || action.payload === state.currentFrame) return state;
+        const { frame, canvasState } = action.payload;
+        if (frame < 0 || frame >= state.keyframes.length || frame === state.currentFrame) return state;
         // 自动保存当前帧
         const updatedKeyframes = [...state.keyframes];
-        updatedKeyframes[state.currentFrame] = action.payload.canvasState;
+        if (canvasState !== undefined) {
+          updatedKeyframes[state.currentFrame] = canvasState;
+        }
         return Object.freeze({
           ...state,
           keyframes: Object.freeze(updatedKeyframes),
-          currentFrame: action.payload
+          currentFrame: frame
         });
       
       case ActionType.SAVE_KEYFRAME:
@@ -1426,7 +1652,12 @@
     
     // CAD工具快捷键（对齐AutoCAD习惯）
     if (e.key === 'r' && e.ctrlKey === false) Effects.dispatch(Actions.setTool('rect')); // REC矩形
-    if (e.key === 'c' && e.ctrlKey === false) Effects.dispatch(Actions.setTool('circle')); // C圆形
+    if (e.key === 'd' && !e.ctrlKey && !e.altKey) toggleDimensionMode(); // D标注
+    if (e.key === 't' && !e.ctrlKey && !e.altKey) toggleSnap(); // T捕捉
+    if (e.key === 'L' && e.shiftKey) toggleLayerPanel(); // Shift+L图层
+
+    const { currentTool } = Effects.currentState;
+    if (e.key === 'c' && e.ctrlKey === false && currentTool !== 'circle' && currentTool !== 'brush') Effects.dispatch(Actions.setTool('circle')); // C圆形
     if (e.key === 'l' && e.ctrlKey === false) Effects.dispatch(Actions.setTool('line')); // L直线
     if (e.key === 'el' || (e.key === 'e' && e.shiftKey)) Effects.dispatch(Actions.setTool('ellipse')); // EL椭圆
     if (e.key === 'pl' || (e.key === 'p' && e.shiftKey)) Effects.dispatch(Actions.setTool('polyline')); // PL多段线
@@ -1434,29 +1665,855 @@
     
     // ESC取消绘制
     if (e.key === 'Escape') {
-      const { drawingTempShape, drawingStartPoint, currentTool } = Effects.currentState;
+      const { drawingTempShape, drawingStartPoint, drawingPoints, currentTool } = Effects.currentState;
       if (drawingTempShape) {
         Effects.canvas.remove(drawingTempShape);
         Effects.canvas.renderAll();
       }
-      if (drawingStartPoint) {
+      if (drawingStartPoint || drawingPoints.length > 0) {
         Effects.dispatch(Actions.cancelDrawingShape());
         showStatus('已取消绘制');
       }
     }
+    
+    // Enter完成多段线/多边形绘制
+    if (e.key === 'Enter' && (currentTool === 'polyline' || currentTool === 'polygon')) {
+      completePolyline();
+    }
   }
+
+  // 获取工具中文名称
+  function getToolName(tool) {
+    const names = {
+      rect: '矩形', circle: '圆形', ellipse: '椭圆',
+      line: '直线', arrow: '箭头', polyline: '多段线', polygon: '多边形'
+    };
+    return names[tool] || '图形';
+  }
+
+  // 完成多段线/多边形绘制
+  function completePolyline() {
+    const { drawingPoints, currentTool, currentColor, currentStrokeWidth } = Effects.currentState;
+    if (drawingPoints.length < 2) {
+      showStatus('至少需要2个点');
+      return;
+    }
+    
+    saveState();
+    let shape;
+    
+    if (currentTool === 'polyline') {
+      // 多段线：将多个线段合并为一个Group
+      const lines = [];
+      for (let i = 0; i < drawingPoints.length - 1; i++) {
+        lines.push(new fabric.Line([
+          drawingPoints[i].x, drawingPoints[i].y,
+          drawingPoints[i + 1].x, drawingPoints[i + 1].y
+        ], { stroke: currentColor, strokeWidth: currentStrokeWidth }));
+      }
+      shape = new fabric.Group(lines, { selectable: true });
+    } else {
+      // 多边形：闭合的polygon
+      shape = new fabric.Polygon(drawingPoints, {
+        fill: currentColor + '22',
+        stroke: currentColor,
+        strokeWidth: currentStrokeWidth,
+        selectable: true
+      });
+    }
+    
+    if (shape) {
+      Effects.canvas.add(shape);
+      Effects.canvas.setActiveObject(shape);
+      Effects.canvas.renderAll();
+      showStatus(`${getToolName(currentTool)}绘制完成（${drawingPoints.length}个点）`);
+    }
+    
+    // 清理临时数据
+    if (Effects.currentState.drawingTempShape) {
+      Effects.canvas.remove(Effects.currentState.drawingTempShape);
+    }
+    Effects.dispatch(Actions.finishDrawingShape());
+  }
+
+  // ========== CAD: 智能捕捉系统 ==========
+  /**
+   * 智能捕捉 - 自动吸附到形状的端点、中点、圆心、网格
+   * 参考Chili3D Snap系统
+   */
+  const SnapSystem = {
+    // 计算两条线段的交点
+    getLineIntersection(line1, line2) {
+      const x1 = line1.x1, y1 = line1.y1, x2 = line1.x2, y2 = line1.y2;
+      const x3 = line2.x1, y3 = line2.y1, x4 = line2.x2, y4 = line2.y2;
+      
+      const denom = (y4 - y3) * (x2 - x1) - (x4 - x3) * (y2 - y1);
+      if (denom === 0) return null; // 平行或重合
+      
+      const ua = ((x4 - x3) * (y1 - y3) - (y4 - y3) * (x1 - x3)) / denom;
+      const ub = ((x2 - x1) * (y1 - y3) - (y2 - y1) * (x1 - x3)) / denom;
+      
+      if (ua >= 0 && ua <= 1 && ub >= 0 && ub <= 1) {
+        return {
+          x: x1 + ua * (x2 - x1),
+          y: y1 + ua * (y2 - y1)
+        };
+      }
+      return null;
+    },
+
+    // 计算点到直线的垂足
+    getPerpendicularFoot(point, line) {
+      const x0 = point.x, y0 = point.y;
+      const x1 = line.x1, y1 = line.y1, x2 = line.x2, y2 = line.y2;
+      
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      
+      if (dx === 0 && dy === 0) return null;
+      
+      const t = ((x0 - x1) * dx + (y0 - y1) * dy) / (dx * dx + dy * dy);
+      
+      if (t >= 0 && t <= 1) {
+        return {
+          x: x1 + t * dx,
+          y: y1 + t * dy
+        };
+      }
+      return null;
+    },
+
+    // 计算点到圆的切点（返回两个切点）
+    getTangentPoints(point, circle) {
+      const cx = circle.left + circle.width / 2;
+      const cy = circle.top + circle.height / 2;
+      const r = circle.width / 2 * (circle.scaleX || 1);
+      
+      const dx = point.x - cx;
+      const dy = point.y - cy;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      
+      if (d <= r) return []; // 点在圆内，无切点
+      
+      const a = Math.asin(r / d);
+      const b = Math.atan2(dy, dx);
+      
+      const t1 = b - a;
+      const t2 = b + a;
+      
+      return [
+        { x: cx + r * Math.cos(t1), y: cy + r * Math.sin(t1) },
+        { x: cx + r * Math.cos(t2), y: cy + r * Math.sin(t2) }
+      ];
+    },
+
+    // 获取对象的所有边（线段形式）
+    getObjectEdges(obj) {
+      const edges = [];
+      const bounds = obj.getBoundingRect();
+      
+      if (obj.type === 'rect') {
+        const x1 = bounds.left, y1 = bounds.top;
+        const x2 = bounds.left + bounds.width, y2 = bounds.top;
+        const x3 = bounds.left + bounds.width, y3 = bounds.top + bounds.height;
+        const x4 = bounds.left, y4 = bounds.top + bounds.height;
+        
+        edges.push(
+          { x1, y1, x2, y2 },
+          { x1: x2, y1: y2, x2: x3, y2: y3 },
+          { x1: x3, y1: y3, x2: x4, y2: y4 },
+          { x1: x4, y1: y4, x2: x1, y2: y1 }
+        );
+      } else if (obj.type === 'line') {
+        edges.push({ x1: obj.x1, y1: obj.y1, x2: obj.x2, y2: obj.y2 });
+      } else if (obj.type === 'polygon' && obj.points) {
+        const points = obj.points.map(p => ({
+          x: bounds.left + p.x * (obj.scaleX || 1),
+          y: bounds.top + p.y * (obj.scaleY || 1)
+        }));
+        
+        for (let i = 0; i < points.length; i++) {
+          const next = (i + 1) % points.length;
+          edges.push({
+            x1: points[i].x, y1: points[i].y,
+            x2: points[next].x, y2: points[next].y
+          });
+        }
+      }
+      
+      return edges;
+    },
+
+    // 获取所有可捕捉的点
+    getSnapPoints() {
+      const points = [];
+      const objects = Effects.canvas.getObjects();
+      const { snapTypes } = Effects.currentState;
+      
+      // 获取单个对象的特征点
+      for (const obj of objects) {
+        const objPoints = this.getObjectSnapPoints(obj);
+        points.push(...objPoints);
+      }
+      
+      // 计算交点（需要至少两个对象）
+      if (snapTypes.includes('intersection') && objects.length >= 2) {
+        const allEdges = [];
+        for (const obj of objects) {
+          const edges = this.getObjectEdges(obj);
+          allEdges.push(...edges);
+        }
+        
+        // 两两计算交点
+        for (let i = 0; i < allEdges.length; i++) {
+          for (let j = i + 1; j < allEdges.length; j++) {
+            const intersection = this.getLineIntersection(allEdges[i], allEdges[j]);
+            if (intersection) {
+              points.push({ ...intersection, type: 'intersection', label: '交点' });
+            }
+          }
+        }
+      }
+      
+      return points;
+    },
+
+    // 获取单个对象的所有捕捉点
+    getObjectSnapPoints(obj) {
+      const points = [];
+      const bounds = obj.getBoundingRect();
+      const { snapTypes } = Effects.currentState;
+      
+      if (obj.type === 'rect') {
+        // 端点
+        if (snapTypes.includes('endpoint')) {
+          points.push(
+            { x: bounds.left, y: bounds.top, type: 'endpoint', label: '端点' },
+            { x: bounds.left + bounds.width, y: bounds.top, type: 'endpoint', label: '端点' },
+            { x: bounds.left + bounds.width, y: bounds.top + bounds.height, type: 'endpoint', label: '端点' },
+            { x: bounds.left, y: bounds.top + bounds.height, type: 'endpoint', label: '端点' }
+          );
+        }
+        // 中点
+        if (snapTypes.includes('midpoint')) {
+          points.push(
+            { x: bounds.left + bounds.width / 2, y: bounds.top, type: 'midpoint', label: '中点' },
+            { x: bounds.left + bounds.width, y: bounds.top + bounds.height / 2, type: 'midpoint', label: '中点' },
+            { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height, type: 'midpoint', label: '中点' },
+            { x: bounds.left, y: bounds.top + bounds.height / 2, type: 'midpoint', label: '中点' }
+          );
+        }
+        // 中心
+        if (snapTypes.includes('center')) {
+          points.push({ x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2, type: 'center', label: '中心' });
+        }
+      } else if (obj.type === 'circle' || obj.type === 'ellipse') {
+        if (snapTypes.includes('center')) {
+          points.push({ x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2, type: 'center', label: obj.type === 'circle' ? '圆心' : '中心' });
+        }
+        if (snapTypes.includes('endpoint')) {
+          const cx = bounds.left + bounds.width / 2;
+          const cy = bounds.top + bounds.height / 2;
+          points.push(
+            { x: cx + bounds.width / 2, y: cy, type: 'endpoint', label: '象限点' },
+            { x: cx, y: cy + bounds.height / 2, type: 'endpoint', label: '象限点' },
+            { x: cx - bounds.width / 2, y: cy, type: 'endpoint', label: '象限点' },
+            { x: cx, y: cy - bounds.height / 2, type: 'endpoint', label: '象限点' }
+          );
+        }
+      } else if (obj.type === 'line') {
+        if (snapTypes.includes('endpoint')) {
+          points.push(
+            { x: obj.x1, y: obj.y1, type: 'endpoint', label: '起点' },
+            { x: obj.x2, y: obj.y2, type: 'endpoint', label: '终点' }
+          );
+        }
+        if (snapTypes.includes('midpoint')) {
+          points.push({ x: (obj.x1 + obj.x2) / 2, y: (obj.y1 + obj.y2) / 2, type: 'midpoint', label: '中点' });
+        }
+      } else if (obj.type === 'polygon' && obj.points) {
+        if (snapTypes.includes('endpoint')) {
+          obj.points.forEach((p, i) => {
+            points.push({ x: bounds.left + p.x * (obj.scaleX || 1), y: bounds.top + p.y * (obj.scaleY || 1), type: 'endpoint', label: `顶点${i + 1}` });
+          });
+        }
+        if (snapTypes.includes('midpoint')) {
+          for (let i = 0; i < obj.points.length; i++) {
+            const next = (i + 1) % obj.points.length;
+            points.push({
+              x: bounds.left + (obj.points[i].x + obj.points[next].x) / 2 * (obj.scaleX || 1),
+              y: bounds.top + (obj.points[i].y + obj.points[next].y) / 2 * (obj.scaleY || 1),
+              type: 'midpoint', label: '中点'
+            });
+          }
+        }
+      }
+      return points;
+    },
+
+    // 根据鼠标位置计算最近的捕捉点（同时支持垂足和切点动态计算）
+    findNearestSnapPoint(mouseX, mouseY) {
+      const { snapEnabled, snapDistance, snapTypes, currentTool } = Effects.currentState;
+      if (!snapEnabled) return null;
+
+      const allPoints = this.getSnapPoints();
+      const mousePoint = { x: mouseX, y: mouseY };
+      
+      // 动态计算垂足（当绘制直线时）
+      if (snapTypes.includes('perpendicular') && currentTool === 'line' && Effects.currentState.drawingStartPoint) {
+        const objects = Effects.canvas.getObjects();
+        for (const obj of objects) {
+          if (obj.type === 'line' || obj.type === 'rect' || obj.type === 'polygon') {
+            const edges = this.getObjectEdges(obj);
+            for (const edge of edges) {
+              const foot = this.getPerpendicularFoot(mousePoint, edge);
+              if (foot) {
+                allPoints.push({ ...foot, type: 'perpendicular', label: '垂足' });
+              }
+            }
+          }
+        }
+      }
+      
+      // 动态计算切点（当绘制直线时）
+      if (snapTypes.includes('tangent') && currentTool === 'line' && Effects.currentState.drawingStartPoint) {
+        const objects = Effects.canvas.getObjects();
+        for (const obj of objects) {
+          if (obj.type === 'circle') {
+            const tangents = this.getTangentPoints(Effects.currentState.drawingStartPoint, obj);
+            tangents.forEach(t => {
+              allPoints.push({ ...t, type: 'tangent', label: '切点' });
+            });
+          }
+        }
+      }
+      
+      let nearest = null;
+      let minDist = snapDistance;
+
+      for (const point of allPoints) {
+        const dist = Math.sqrt(Math.pow(point.x - mouseX, 2) + Math.pow(point.y - mouseY, 2));
+        if (dist < minDist) {
+          minDist = dist;
+          nearest = { ...point, distance: dist };
+        }
+      }
+      return nearest;
+    }
+  };
+
+  // ========== CAD: 布尔运算功能 ==========
+  /**
+   * 2D布尔运算工具，支持多边形的并集、差集、交集
+   */
+  const BooleanOperations = {
+    // 将Fabric对象转换为多边形顶点数组
+    objectToPolygon(obj) {
+      const bounds = obj.getBoundingRect();
+      const points = [];
+      
+      if (obj.type === 'rect') {
+        points.push(
+          { x: bounds.left, y: bounds.top },
+          { x: bounds.left + bounds.width, y: bounds.top },
+          { x: bounds.left + bounds.width, y: bounds.top + bounds.height },
+          { x: bounds.left, y: bounds.top + bounds.height }
+        );
+      } else if (obj.type === 'circle') {
+        // 圆转换为多边形（32个顶点）
+        const cx = bounds.left + bounds.width / 2;
+        const cy = bounds.top + bounds.height / 2;
+        const r = bounds.width / 2;
+        for (let i = 0; i < 32; i++) {
+          const angle = 2 * Math.PI * i / 32;
+          points.push({
+            x: cx + r * Math.cos(angle),
+            y: cy + r * Math.sin(angle)
+          });
+        }
+      } else if (obj.type === 'polygon' && obj.points) {
+        obj.points.forEach(p => {
+          points.push({
+            x: bounds.left + p.x * (obj.scaleX || 1),
+            y: bounds.top + p.y * (obj.scaleY || 1)
+          });
+        });
+      } else if (obj.type === 'line') {
+        // 线转换为细长矩形
+        const width = obj.strokeWidth || 2;
+        const dx = obj.x2 - obj.x1;
+        const dy = obj.y2 - obj.y1;
+        const len = Math.sqrt(dx * dx + dy * dy);
+        const ux = dx / len;
+        const uy = dy / len;
+        const nx = -uy;
+        const ny = ux;
+        
+        points.push(
+          { x: obj.x1 + nx * width / 2, y: obj.y1 + ny * width / 2 },
+          { x: obj.x2 + nx * width / 2, y: obj.y2 + ny * width / 2 },
+          { x: obj.x2 - nx * width / 2, y: obj.y2 - ny * width / 2 },
+          { x: obj.x1 - nx * width / 2, y: obj.y1 - ny * width / 2 }
+        );
+      }
+      
+      return points;
+    },
+
+    // 判断点是否在多边形内部（射线法）
+    pointInPolygon(point, polygon) {
+      let inside = false;
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const xi = polygon[i].x, yi = polygon[i].y;
+        const xj = polygon[j].x, yj = polygon[j].y;
+        
+        const intersect = ((yi > point.y) != (yj > point.y))
+          && (point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    },
+
+    // Sutherland-Hodgman多边形裁剪算法
+    sutherlandHodgman(subjectPolygon, clipPolygon, operation = 'intersection') {
+      let outputList = subjectPolygon;
+      const clipEdges = this.getPolygonEdges(clipPolygon);
+      
+      for (const edge of clipEdges) {
+        if (outputList.length === 0) break;
+        const inputList = outputList;
+        outputList = [];
+        
+        let s = inputList[inputList.length - 1];
+        for (const e of inputList) {
+          const eInside = this.isInside(e, edge, operation);
+          const sInside = this.isInside(s, edge, operation);
+          
+          if (eInside) {
+            if (!sInside) {
+              const intersection = this.getEdgeIntersection(s, e, edge);
+              if (intersection) outputList.push(intersection);
+            }
+            outputList.push(e);
+          } else if (sInside) {
+            const intersection = this.getEdgeIntersection(s, e, edge);
+            if (intersection) outputList.push(intersection);
+          }
+          
+          s = e;
+        }
+      }
+      
+      return outputList;
+    },
+
+    // 获取多边形的边
+    getPolygonEdges(polygon) {
+      const edges = [];
+      for (let i = 0; i < polygon.length; i++) {
+        const next = (i + 1) % polygon.length;
+        edges.push({
+          x1: polygon[i].x, y1: polygon[i].y,
+          x2: polygon[next].x, y2: polygon[next].y
+        });
+      }
+      return edges;
+    },
+
+    // 判断点是否在边的内侧
+    isInside(point, edge, operation) {
+      const cross = (edge.x2 - edge.x1) * (point.y - edge.y1) - (edge.y2 - edge.y1) * (point.x - edge.x1);
+      return operation === 'intersection' ? cross >= 0 : cross <= 0;
+    },
+
+    // 计算两条边的交点
+    getEdgeIntersection(s, e, edge) {
+      const x1 = s.x, y1 = s.y;
+      const x2 = e.x, y2 = e.y;
+      const x3 = edge.x1, y3 = edge.y1;
+      const x4 = edge.x2, y4 = edge.y2;
+      
+      const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+      if (denom === 0) return null;
+      
+      const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+      const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
+      
+      if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+        return {
+          x: x1 + t * (x2 - x1),
+          y: y1 + t * (y2 - y1)
+        };
+      }
+      return null;
+    },
+
+    // 并集运算
+    union(objA, objB) {
+      const polyA = this.objectToPolygon(objA);
+      const polyB = this.objectToPolygon(objB);
+      
+      // 并集 = A + (B - A)
+      const part1 = polyA;
+      const part2 = this.difference(polyB, polyA);
+      
+      return [...part1, ...part2];
+    },
+
+    // 差集运算（A - B）
+    difference(objA, objB) {
+      const polyA = Array.isArray(objA) ? objA : this.objectToPolygon(objA);
+      const polyB = Array.isArray(objB) ? objB : this.objectToPolygon(objB);
+      
+      return this.sutherlandHodgman(polyA, polyB, 'difference');
+    },
+
+    // 交集运算
+    intersection(objA, objB) {
+      const polyA = this.objectToPolygon(objA);
+      const polyB = this.objectToPolygon(objB);
+      
+      return this.sutherlandHodgman(polyA, polyB, 'intersection');
+    },
+
+    // 执行布尔运算
+    execute(operation) {
+      const selected = Effects.canvas.getActiveObjects();
+      if (selected.length < 2) {
+        showStatus('请至少选择两个形状进行布尔运算');
+        return;
+      }
+      
+      saveState();
+      
+      const objA = selected[0];
+      const objB = selected[1];
+      
+      let resultPoints;
+      switch(operation) {
+        case 'union':
+          resultPoints = this.union(objA, objB);
+          break;
+        case 'difference':
+          resultPoints = this.difference(objA, objB);
+          break;
+        case 'intersection':
+          resultPoints = this.intersection(objA, objB);
+          break;
+        default:
+          return;
+      }
+      
+      if (resultPoints.length < 3) {
+        showStatus('运算结果为空');
+        return;
+      }
+      
+      // 创建新的多边形
+      const newPoly = new fabric.Polygon(resultPoints.map(p => ({ x: p.x, y: p.y })), {
+        fill: objA.fill || '#333',
+        stroke: objA.stroke || '#333',
+        strokeWidth: objA.strokeWidth || 2,
+        selectable: true
+      });
+      
+      // 删除原来的对象
+      Effects.canvas.remove(objA);
+      Effects.canvas.remove(objB);
+      
+      // 添加新对象
+      LayerManager.addToCurrentLayer(newPoly);
+      Effects.canvas.add(newPoly);
+      Effects.canvas.setActiveObject(newPoly);
+      Effects.canvas.renderAll();
+      
+      showStatus(`布尔${operation === 'union' ? '并集' : operation === 'difference' ? '差集' : '交集'}运算完成`);
+    }
+  };
+
+  // ========== CAD: 几何测量功能 ==========
+  const Measurement = {
+    // 计算多边形面积（鞋带公式）
+    calculateArea(points) {
+      let area = 0;
+      const n = points.length;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        area += points[i].x * points[j].y;
+        area -= points[j].x * points[i].y;
+      }
+      return Math.abs(area) / 2;
+    },
+
+    // 计算多边形周长
+    calculatePerimeter(points) {
+      let perimeter = 0;
+      const n = points.length;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const dx = points[j].x - points[i].x;
+        const dy = points[j].y - points[i].y;
+        perimeter += Math.sqrt(dx * dx + dy * dy);
+      }
+      return perimeter;
+    },
+
+    // 获取形状的测量信息
+    getShapeMeasurement(obj) {
+      const bounds = obj.getBoundingRect();
+      let area = 0;
+      let perimeter = 0;
+
+      if (obj.type === 'rect') {
+        area = bounds.width * bounds.height;
+        perimeter = 2 * (bounds.width + bounds.height);
+      } else if (obj.type === 'circle') {
+        const r = bounds.width / 2;
+        area = Math.PI * r * r;
+        perimeter = 2 * Math.PI * r;
+      } else if (obj.type === 'ellipse') {
+        const a = bounds.width / 2;
+        const b = bounds.height / 2;
+        area = Math.PI * a * b;
+        // 近似计算椭圆周长
+        perimeter = Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
+      } else if (obj.type === 'polygon' && obj.points) {
+        const points = obj.points.map(p => ({
+          x: bounds.left + p.x * (obj.scaleX || 1),
+          y: bounds.top + p.y * (obj.scaleY || 1)
+        }));
+        area = this.calculateArea(points);
+        perimeter = this.calculatePerimeter(points);
+      } else if (obj.type === 'line') {
+        const dx = obj.x2 - obj.x1;
+        const dy = obj.y2 - obj.y1;
+        area = 0;
+        perimeter = Math.sqrt(dx * dx + dy * dy);
+      }
+
+      return { area: Math.round(area), perimeter: Math.round(perimeter) };
+    }
+  };
+
+  // ========== CAD: 尺寸标注功能 ==========
+  /**
+   * 尺寸标注 - 支持长度标注、角度标注
+   */
+  function addDimension(startX, startY, endX, endY) {
+    saveState();
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const length = Math.sqrt(dx * dx + dy * dy);
+    const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+    
+    const { dimensionType } = Effects.currentState;
+    
+    if (dimensionType === 'length') {
+      // 长度标注
+      const midX = (startX + endX) / 2;
+      const midY = (startY + endY) / 2;
+      const offset = 20;
+      const perpAngle = angle + 90 * Math.PI / 180;
+      const labelX = midX + Math.cos(perpAngle) * offset;
+      const labelY = midY + Math.sin(perpAngle) * offset;
+
+      // 标注线
+      const line = new fabric.Line([startX, startY, endX, endY], {
+        stroke: '#1976D2',
+        strokeWidth: 1,
+        strokeDashArray: [5, 5],
+        selectable: false,
+        evented: false
+      });
+
+      // 文字
+      const text = new fabric.Text(`${Math.round(length)}px`, {
+        left: labelX,
+        top: labelY,
+        fontSize: 12,
+        fill: '#1976D2',
+        originX: 'center',
+        originY: 'center',
+        selectable: false,
+        evented: false
+      });
+
+      // 组
+      const dimension = new fabric.Group([line, text], {
+        selectable: true,
+        id: `dim-${Date.now()}`
+      });
+
+      Effects.canvas.add(dimension);
+      Effects.canvas.renderAll();
+      showStatus(`标注: ${Math.round(length)}px`);
+    } else if (dimensionType === 'angle') {
+      // 角度标注（显示相对于水平线的角度）
+      const midX = (startX + endX) / 2;
+      const midY = (startY + endY) / 2;
+      
+      const arcPath = new fabric.Path(`M ${startX} ${startY} L ${endX} ${endY}`, {
+        stroke: '#FF9800',
+        strokeWidth: 2,
+        selectable: false,
+        evented: false
+      });
+      
+      const text = new fabric.Text(`${angle.toFixed(1)}°`, {
+        left: midX,
+        top: midY - 20,
+        fontSize: 12,
+        fill: '#FF9800',
+        originX: 'center',
+        originY: 'center',
+        selectable: false,
+        evented: false
+      });
+
+      const dimension = new fabric.Group([arcPath, text], {
+        selectable: true,
+        id: `dim-${Date.now()}`
+      });
+
+      Effects.canvas.add(dimension);
+      Effects.canvas.renderAll();
+      showStatus(`角度: ${angle.toFixed(1)}°`);
+    }
+  }
+
+  // ========== CAD: 图层管理 ==========
+  /**
+   * 图层管理 - 创建/删除/切换/显示隐藏图层
+   */
+  const LayerManager = {
+    // 创建新图层
+    createLayer(name) {
+      const layerId = `layer-${Date.now()}`;
+      const newLayer = {
+        id: layerId,
+        name: name || `图层 ${Effects.currentState.layers.length + 1}`,
+        visible: true,
+        locked: false,
+        objects: []
+      };
+      Effects.dispatch(Actions.addLayer(newLayer));
+      Effects.dispatch(Actions.switchLayer(layerId));
+      showStatus(`已创建: ${newLayer.name}`);
+      return layerId;
+    },
+
+    // 切换当前图层
+    switchLayer(layerId) {
+      Effects.dispatch(Actions.switchLayer(layerId));
+      const layer = Effects.currentState.layers.find(l => l.id === layerId);
+      if (layer) showStatus(`切换到: ${layer.name}`);
+    },
+
+    // 获取当前图层
+    getCurrentLayer() {
+      return Effects.currentState.layers.find(l => l.id === Effects.currentState.currentLayerId);
+    },
+
+    // 将对象添加到当前图层
+    addToCurrentLayer(obj) {
+      const layer = this.getCurrentLayer();
+      if (layer) {
+        obj.set('layerId', layer.id);
+      }
+    },
+
+    // 显示/隐藏图层
+    toggleLayerVisibility(layerId) {
+      const layer = Effects.currentState.layers.find(l => l.id === layerId);
+      if (!layer) return;
+      
+      const newState = !layer.visible;
+      
+      Effects.canvas.getObjects().forEach(obj => {
+        if (obj.layerId === layerId || (!obj.layerId && layerId === 'default')) {
+          obj.set('visible', newState);
+        }
+      });
+      Effects.canvas.renderAll();
+      showStatus(`图层${newState ? '显示' : '隐藏'}: ${layer.name}`);
+    }
+  };
 
   // ========== 帮助文字 ==========
   function updateHelpText() {
     const el = document.getElementById('help-text');
-    el.style.display = canvas.getObjects().length === 0 ? 'block' : 'none';
+    el.style.display = Effects.canvas.getObjects().length === 0 ? 'block' : 'none';
   }
 
   // ========== 交互式画图 ==========
   function onMouseDown(e) {
+    const { currentTool, drawingStartPoint, drawingPoints, currentColor, currentStrokeWidth, drawingTempShape, dimensionMode } = Effects.currentState;
     const target = Effects.canvas.findTarget(e.e);
-    const pointer = Effects.canvas.getPointer(e.e);
-    const { currentTool, drawingStartPoint, currentColor, currentStrokeWidth } = Effects.currentState;
+    let pointer = Effects.canvas.getPointer(e.e);
+
+    // 智能捕捉：自动吸附到特征点
+    const snapPoint = SnapSystem.findNearestSnapPoint(pointer.x, pointer.y);
+    if (snapPoint) {
+      pointer.x = snapPoint.x;
+      pointer.y = snapPoint.y;
+      showSnapIndicator(snapPoint.x, snapPoint.y, snapPoint.type, snapPoint.label);
+    } else {
+      hideSnapIndicator();
+    }
+
+    // 尺寸标注工具处理
+    if (dimensionMode) {
+      // 如果点击到形状，显示面积和周长
+      if (target && !drawingStartPoint) {
+        const measurement = Measurement.getShapeMeasurement(target);
+        const bounds = target.getBoundingRect();
+        
+        saveState();
+        
+        // 创建面积标注
+        if (measurement.area > 0) {
+          const areaText = new fabric.Text(`面积: ${measurement.area}px²`, {
+            left: bounds.left + bounds.width / 2,
+            top: bounds.top + bounds.height / 2 - 15,
+            fontSize: 12,
+            fill: '#4CAF50',
+            originX: 'center',
+            originY: 'center',
+            selectable: false,
+            evented: false
+          });
+          Effects.canvas.add(areaText);
+        }
+        
+        // 创建周长/长度标注
+        const label = target.type === 'line' ? `长度: ${measurement.perimeter}px` : `周长: ${measurement.perimeter}px`;
+        const perimeterText = new fabric.Text(label, {
+          left: bounds.left + bounds.width / 2,
+          top: bounds.top + bounds.height / 2 + 15,
+          fontSize: 12,
+          fill: '#4CAF50',
+          originX: 'center',
+          originY: 'center',
+          selectable: false,
+          evented: false
+        });
+        Effects.canvas.add(perimeterText);
+        Effects.canvas.renderAll();
+        
+        showStatus(`测量完成：${measurement.area > 0 ? `面积${measurement.area}px²，` : ''}${target.type === 'line' ? '长度' : '周长'}${measurement.perimeter}px`);
+        return;
+      }
+      
+      // 原有两点距离标注逻辑
+      if (!drawingStartPoint) {
+        Effects.dispatch(Actions.setDrawingStartPoint({ x: pointer.x, y: pointer.y }));
+        showStatus(`标注起点：(${Math.round(pointer.x)}, ${Math.round(pointer.y)})，点击终点`);
+      } else {
+        addDimension(drawingStartPoint.x, drawingStartPoint.y, pointer.x, pointer.y);
+        Effects.dispatch(Actions.finishDrawingShape());
+      }
+      return;
+    }
 
     // 橡皮擦工具
     if (currentTool === 'eraser' && target) {
@@ -1483,31 +2540,98 @@
     // CAD绘图工具处理
     const cadTools = ['rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'arrow'];
     if (cadTools.includes(currentTool)) {
-      // 第一次点击：设置起点
+      // 正交约束：按住Shift键时约束为水平/垂直方向
+      let finalPointer = { ...pointer };
+      if (e.e.shiftKey && drawingStartPoint) {
+        const dx = Math.abs(pointer.x - drawingStartPoint.x);
+        const dy = Math.abs(pointer.y - drawingStartPoint.y);
+        if (dx > dy) {
+          finalPointer.y = drawingStartPoint.y; // 约束为水平
+        } else {
+          finalPointer.x = drawingStartPoint.x; // 约束为垂直
+        }
+      }
+
+      // 多段线和多边形工具：连续绘制模式
+      if (currentTool === 'polyline' || currentTool === 'polygon') {
+        const newPoint = { x: finalPointer.x, y: finalPointer.y };
+        
+        if (drawingPoints.length === 0) {
+          // 第一次点击：开始绘制
+          Effects.dispatch({
+            type: 'SET_DRAWING_POINTS',
+            payload: [newPoint]
+          });
+          showStatus(`多段线：点击添加点，双击或按Enter完成`);
+        } else {
+          // 后续点击：添加点
+          const newPoints = [...drawingPoints, newPoint];
+          
+          // 移除旧的临时预览
+          if (drawingTempShape) {
+            Effects.canvas.remove(drawingTempShape);
+          }
+          
+          // 创建新的临时预览
+          let tempShape;
+          if (currentTool === 'polyline') {
+            tempShape = new fabric.Line([
+              drawingPoints[drawingPoints.length - 1].x,
+              drawingPoints[drawingPoints.length - 1].y,
+              newPoint.x, newPoint.y
+            ], {
+              stroke: currentColor,
+              strokeWidth: currentStrokeWidth,
+              selectable: false,
+              evented: false,
+              opacity: 0.7
+            });
+          } else {
+            // 多边形：显示完整预览
+            tempShape = new fabric.Polygon(newPoints, {
+              fill: 'transparent',
+              stroke: currentColor,
+              strokeWidth: currentStrokeWidth,
+              selectable: false,
+              evented: false,
+              opacity: 0.7
+            });
+          }
+          
+          Effects.canvas.add(tempShape);
+          Effects.canvas.renderAll();
+          Effects.dispatch({
+            type: 'SET_DRAWING_POINTS',
+            payload: newPoints
+          });
+          Effects.dispatch(Actions.updateDrawingTempShape(tempShape));
+          
+          showStatus(`多段线：已${newPoints.length}个点，双击或按Enter完成`);
+        }
+        return;
+      }
+
+      // 其他工具（矩形、圆形、椭圆、直线、箭头）：两点绘制模式
       if (!drawingStartPoint) {
-        Effects.dispatch(Actions.setDrawingStartPoint({ x: pointer.x, y: pointer.y }));
-        showStatus(`已设置起点(${Math.round(pointer.x)}, ${Math.round(pointer.y)})，拖拽到目标位置`);
+        Effects.dispatch(Actions.setDrawingStartPoint({ x: finalPointer.x, y: finalPointer.y }));
+        showStatus(`已设置起点(${Math.round(finalPointer.x)}, ${Math.round(finalPointer.y)})，拖拽到目标位置`);
       } else {
         // 第二次点击：完成绘制
         saveState();
-        // 创建对应图形
-        let shape;
         const x1 = drawingStartPoint.x;
         const y1 = drawingStartPoint.y;
-        const x2 = pointer.x;
-        const y2 = pointer.y;
+        const x2 = finalPointer.x;
+        const y2 = finalPointer.y;
         const left = Math.min(x1, x2);
         const top = Math.min(y1, y2);
         const width = Math.abs(x2 - x1);
         const height = Math.abs(y2 - y1);
 
+        let shape;
         switch (currentTool) {
           case 'rect':
             shape = new fabric.Rect({
-              left,
-              top,
-              width,
-              height,
+              left, top, width, height,
               fill: 'transparent',
               stroke: currentColor,
               strokeWidth: currentStrokeWidth,
@@ -1520,9 +2644,7 @@
             const cx = (x1 + x2) / 2;
             const cy = (y1 + y2) / 2;
             shape = new fabric.Circle({
-              left: cx - radius,
-              top: cy - radius,
-              radius,
+              left: cx - radius, top: cy - radius, radius,
               fill: 'transparent',
               stroke: currentColor,
               strokeWidth: currentStrokeWidth,
@@ -1532,12 +2654,9 @@
           
           case 'ellipse':
             shape = new fabric.Ellipse({
-              left: left + width/2,
-              top: top + height/2,
-              rx: width/2,
-              ry: height/2,
-              originX: 'center',
-              originY: 'center',
+              left: left + width/2, top: top + height/2,
+              rx: width/2, ry: height/2,
+              originX: 'center', originY: 'center',
               fill: 'transparent',
               stroke: currentColor,
               strokeWidth: currentStrokeWidth,
@@ -1554,43 +2673,24 @@
             break;
           
           case 'arrow':
-            // 绘制带箭头的直线
             const headLength = 15;
             const dx = x2 - x1;
             const dy = y2 - y1;
             const angle = Math.atan2(dy, dx);
             shape = new fabric.Group([
-              new fabric.Line([x1, y1, x2, y2], {
-                stroke: currentColor,
-                strokeWidth: currentStrokeWidth
-              }),
-              new fabric.Line([
-                x2,
-                y2,
-                x2 - headLength * Math.cos(angle - Math.PI / 6),
-                y2 - headLength * Math.sin(angle - Math.PI / 6)
-              ], {
-                stroke: currentColor,
-                strokeWidth: currentStrokeWidth
-              }),
-              new fabric.Line([
-                x2,
-                y2,
-                x2 - headLength * Math.cos(angle + Math.PI / 6),
-                y2 - headLength * Math.sin(angle + Math.PI / 6)
-              ], {
-                stroke: currentColor,
-                strokeWidth: currentStrokeWidth
-              })
+              new fabric.Line([x1, y1, x2, y2], { stroke: currentColor, strokeWidth: currentStrokeWidth }),
+              new fabric.Line([x2, y2, x2 - headLength * Math.cos(angle - Math.PI / 6), y2 - headLength * Math.sin(angle - Math.PI / 6)], { stroke: currentColor, strokeWidth: currentStrokeWidth }),
+              new fabric.Line([x2, y2, x2 - headLength * Math.cos(angle + Math.PI / 6), y2 - headLength * Math.sin(angle + Math.PI / 6)], { stroke: currentColor, strokeWidth: currentStrokeWidth })
             ], { selectable: true });
             break;
         }
 
         if (shape) {
+          LayerManager.addToCurrentLayer(shape);
           Effects.canvas.add(shape);
           Effects.canvas.setActiveObject(shape);
           Effects.canvas.renderAll();
-          showStatus(`${currentTool === 'rect' ? '矩形' : currentTool === 'circle' ? '圆形' : currentTool === 'line' ? '直线' : '图形'}绘制完成`);
+          showStatus(`${getToolName(currentTool)}绘制完成`);
         }
 
         Effects.dispatch(Actions.finishDrawingShape());
@@ -1599,7 +2699,7 @@
   }
 
   function onMouseMove(e) {
-    const { currentTool, drawingStartPoint, currentColor, currentStrokeWidth, drawingTempShape } = Effects.currentState;
+    const { currentTool, drawingStartPoint, drawingPoints, currentColor, currentStrokeWidth, drawingTempShape, dimensionMode } = Effects.currentState;
     
     // 橡皮擦工具
     if (currentTool === 'eraser') {
@@ -1611,10 +2711,33 @@
       return;
     }
 
+    // 智能捕捉：更新指示器
+    if (dimensionMode || currentTool !== 'brush') {
+      let pointer = Effects.canvas.getPointer(e.e);
+      const snapPoint = SnapSystem.findNearestSnapPoint(pointer.x, pointer.y);
+      if (snapPoint) {
+        showSnapIndicator(snapPoint.x, snapPoint.y, snapPoint.type, snapPoint.label);
+      } else {
+        hideSnapIndicator();
+      }
+    }
+
     // CAD工具实时预览
     const cadTools = ['rect', 'circle', 'ellipse', 'line', 'arrow'];
     if (cadTools.includes(currentTool) && drawingStartPoint) {
-      const pointer = Effects.canvas.getPointer(e.e);
+      let pointer = Effects.canvas.getPointer(e.e);
+      
+      // 正交约束
+      if (e.e.shiftKey) {
+        const dx = Math.abs(pointer.x - drawingStartPoint.x);
+        const dy = Math.abs(pointer.y - drawingStartPoint.y);
+        if (dx > dy) {
+          pointer.y = drawingStartPoint.y;
+        } else {
+          pointer.x = drawingStartPoint.x;
+        }
+      }
+      
       const x1 = drawingStartPoint.x;
       const y1 = drawingStartPoint.y;
       const x2 = pointer.x;
@@ -1784,9 +2907,70 @@
 
   // ========== 选中/变换对象 ==========
   function onSelectionChanged(e) {
-    selectedShape = canvas.getActiveObject();
+    selectedShape = Effects.canvas.getActiveObject();
+    const propertiesPanel = document.getElementById('shape-properties-panel');
+    
+    // 显示/隐藏形状参数面板
+    if (selectedShape && selectedShape.type !== 'activeSelection') {
+      propertiesPanel.style.display = 'block';
+      // 填充基础属性
+      document.getElementById('shape-x').value = Math.round(selectedShape.left);
+      document.getElementById('shape-y').value = Math.round(selectedShape.top);
+      document.getElementById('shape-fill').value = selectedShape.fill || '#333333';
+      document.getElementById('shape-stroke').value = selectedShape.stroke || '#333333';
+      document.getElementById('shape-stroke-width').value = selectedShape.strokeWidth || 2;
+      
+      // 生成形状特定属性
+      const specificPropsEl = document.getElementById('shape-specific-properties');
+      specificPropsEl.innerHTML = '';
+      
+      if (selectedShape.type === 'rect') {
+        specificPropsEl.innerHTML = `
+          <div class="panel-row">
+            <span>宽度</span>
+            <input type="number" min="1" id="rect-width" value="${Math.round(selectedShape.width * (selectedShape.scaleX || 1))}" style="width:80px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px">
+          </div>
+          <div class="panel-row">
+            <span>高度</span>
+            <input type="number" min="1" id="rect-height" value="${Math.round(selectedShape.height * (selectedShape.scaleY || 1))}" style="width:80px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px">
+          </div>
+        `;
+      } else if (selectedShape.type === 'circle') {
+        specificPropsEl.innerHTML = `
+          <div class="panel-row">
+            <span>半径</span>
+            <input type="number" min="1" id="circle-radius" value="${Math.round(selectedShape.radius * (selectedShape.scaleX || 1))}" style="width:80px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px">
+          </div>
+        `;
+      } else if (selectedShape.type === 'ellipse') {
+        specificPropsEl.innerHTML = `
+          <div class="panel-row">
+            <span>半径 X</span>
+            <input type="number" min="1" id="ellipse-rx" value="${Math.round(selectedShape.rx * (selectedShape.scaleX || 1))}" style="width:80px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px">
+          </div>
+          <div class="panel-row">
+            <span>半径 Y</span>
+            <input type="number" min="1" id="ellipse-ry" value="${Math.round(selectedShape.ry * (selectedShape.scaleY || 1))}" style="width:80px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px">
+          </div>
+        `;
+      } else if (selectedShape.type === 'line') {
+        specificPropsEl.innerHTML = `
+          <div class="panel-row">
+            <span>终点 X</span>
+            <input type="number" id="line-x2" value="${Math.round(selectedShape.x2)}" style="width:80px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px">
+          </div>
+          <div class="panel-row">
+            <span>终点 Y</span>
+            <input type="number" id="line-y2" value="${Math.round(selectedShape.y2)}" style="width:80px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px">
+          </div>
+        `;
+      }
+    } else {
+      propertiesPanel.style.display = 'none';
+    }
+    
     // 多选时隐藏碰撞体顶点
-    if (collisionEditMode) {
+    if (Effects.currentState.collisionEditMode) {
       if (selectedShape && selectedShape.type !== 'activeSelection') {
         showCollisionVertices(selectedShape);
       } else {
@@ -1797,21 +2981,62 @@
   }
 
   function onSelectionCleared() {
-    selectedShape = null;
+    Effects.dispatch(Actions.setSelectedShape(null));
     removeCollisionVertices();
     updateCollisionInfo();
   }
 
   function onObjectModified(e) {
     saveState();
-    if (collisionEditMode) rebuildCollisionVertices(selectedShape);
+    if (Effects.currentState.collisionEditMode) rebuildCollisionVertices(Effects.currentState.selectedShape);
   }
 
   function onObjectMoving(e) {
     // 实时更新碰撞体顶点位置
-    if (collisionEditMode && selectedShape) {
-      rebuildCollisionVertices(selectedShape);
+    if (Effects.currentState.collisionEditMode && Effects.currentState.selectedShape) {
+      rebuildCollisionVertices(Effects.currentState.selectedShape);
     }
+  }
+
+  // 应用形状参数修改
+  function applyShapeProperties() {
+    if (!selectedShape || selectedShape.type === 'activeSelection') return;
+    
+    saveState();
+    
+    // 更新基础属性
+    selectedShape.set({
+      left: parseInt(document.getElementById('shape-x').value),
+      top: parseInt(document.getElementById('shape-y').value),
+      fill: document.getElementById('shape-fill').value,
+      stroke: document.getElementById('shape-stroke').value,
+      strokeWidth: parseInt(document.getElementById('shape-stroke-width').value)
+    });
+    
+    // 更新形状特定属性
+    if (selectedShape.type === 'rect') {
+      const width = parseInt(document.getElementById('rect-width').value);
+      const height = parseInt(document.getElementById('rect-height').value);
+      selectedShape.set({ width: width, height: height, scaleX: 1, scaleY: 1 });
+    } else if (selectedShape.type === 'circle') {
+      const radius = parseInt(document.getElementById('circle-radius').value);
+      selectedShape.set({ radius: radius, scaleX: 1, scaleY: 1 });
+    } else if (selectedShape.type === 'ellipse') {
+      const rx = parseInt(document.getElementById('ellipse-rx').value);
+      const ry = parseInt(document.getElementById('ellipse-ry').value);
+      selectedShape.set({ rx: rx, ry: ry, scaleX: 1, scaleY: 1 });
+    } else if (selectedShape.type === 'line') {
+      const x2 = parseInt(document.getElementById('line-x2').value);
+      const y2 = parseInt(document.getElementById('line-y2').value);
+      selectedShape.set({ x2: x2, y2: y2 });
+    }
+    
+    selectedShape.setCoords();
+    Effects.canvas.renderAll();
+    showStatus('形状属性已更新');
+    
+    // 重新加载参数面板，更新显示
+    onSelectionChanged();
   }
 
   // ========== 碰撞体顶点 ==========
@@ -1820,6 +3045,7 @@
     if (!shape) return;
 
     const entries = getShapeVerticesWithSegIdx(shape);
+    const vertexHandles = [];
     entries.forEach((entry, i) => {
       const el = document.createElement('div');
       el.className = 'collision-vertex';
@@ -1831,7 +3057,8 @@
       document.getElementById('canvas-container').appendChild(el);
       vertexHandles.push(el);
     });
-    collisionVertices = entries.map(e => ({ x: e.x, y: e.y }));
+    Effects.dispatch(Actions.setVertexHandles(vertexHandles));
+    Effects.dispatch(Actions.setCollisionVertices(entries.map(e => ({ x: e.x, y: e.y }))));
   }
 
   // 返回顶点及其对应的path段索引
@@ -1883,9 +3110,9 @@
   }
 
   function removeCollisionVertices() {
-    vertexHandles.forEach(el => el.remove());
-    vertexHandles = [];
-    collisionVertices = [];
+    Effects.currentState.vertexHandles.forEach(el => el.remove());
+    Effects.dispatch(Actions.setVertexHandles([]));
+    Effects.dispatch(Actions.setCollisionVertices([]));
   }
 
   function rebuildCollisionVertices(shape) {
@@ -1962,9 +3189,12 @@
       const rect = document.getElementById('canvas-container').getBoundingClientRect();
       const x = ev.clientX - rect.left;
       const y = ev.clientY - rect.top;
+      const { collisionVertices, vertexHandles, selectedShape } = Effects.currentState;
 
       if (collisionVertices[dragVertexIndex]) {
-        collisionVertices[dragVertexIndex] = { x, y };
+        const newCollisionVertices = [...collisionVertices];
+        newCollisionVertices[dragVertexIndex] = { x, y };
+        Effects.dispatch(Actions.setCollisionVertices(newCollisionVertices));
       }
       if (vertexHandles[dragVertexIndex]) {
         vertexHandles[dragVertexIndex].style.left = x + 'px';
@@ -1981,7 +3211,7 @@
           y: (y - b.top) / sy,
         };
         selectedShape.setCoords();
-        canvas.renderAll();
+        Effects.canvas.renderAll();
       }
 
       // 路径：更新对应路径段的坐标
@@ -1992,7 +3222,7 @@
         else if (seg[0] === 'Q') { seg[3] = x; seg[4] = y; }
         else if (seg[0] === 'C') { seg[5] = x; seg[6] = y; }
         selectedShape.setCoords();
-        canvas.renderAll();
+        Effects.canvas.renderAll();
       }
     };
 
@@ -2097,6 +3327,7 @@
   }
 
   function createSharpShape(original) {
+    const { lastPoints, simplifyThreshold, currentColor, currentStrokeWidth } = Effects.currentState;
     const s = simplifyPoints(lastPoints, simplifyThreshold);
     if (s.length < 3) {
       const obj = original.toObject();
@@ -2107,6 +3338,7 @@
   }
 
   function createAutoShape(original) {
+    const { lastPoints, simplifyThreshold } = Effects.currentState;
     const type = detectShapeType(lastPoints);
     if (type === 'circle') return createRoundShape(original);
     if (type === 'polygon') return createSharpShape(original);
@@ -2125,7 +3357,8 @@
   }
 
   function updatePreviewCards() {
-    if (!currentPath) return;
+    if (!Effects.currentState.currentPath) return;
+    const { currentPath } = Effects.currentState;
     document.querySelectorAll('.preview-card').forEach(card => {
       const pc = card.querySelector('canvas');
       pc.width = 54; pc.height = 34;
@@ -2147,9 +3380,10 @@
 
   // ========== 应用规整 ==========
   function applySimplify(type) {
-    if (!currentPath) return;
+    if (!Effects.currentState.currentPath) return;
     saveState();
     let newShape;
+    const { currentPath, lastPoints, currentColor, currentStrokeWidth } = Effects.currentState;
     if (type === 'keep') {
       newShape = currentPath.clone();
       newShape.set({ fill: currentColor + '33', stroke: currentColor, strokeWidth: currentStrokeWidth });
@@ -2157,55 +3391,57 @@
     else if (type === 'sharp') newShape = createSharpShape(currentPath);
     else if (type === 'auto') newShape = createAutoShape(currentPath);
 
-    canvas.remove(currentPath);
-    canvas.add(newShape);
-    canvas.setActiveObject(newShape);
-    canvas.renderAll();
+    Effects.canvas.remove(currentPath);
+    Effects.canvas.add(newShape);
+    Effects.canvas.setActiveObject(newShape);
+    Effects.canvas.renderAll();
 
     document.querySelectorAll('.preview-card').forEach(c => c.classList.remove('selected'));
     document.querySelector(`[data-type="${type}"]`).classList.add('selected');
     document.getElementById('export-btn').disabled = false;
-    currentPath = null; lastPoints = [];
+    Effects.dispatch(Actions.setCurrentPath(null));
+    Effects.dispatch(Actions.setLastPoints([]));
     hidePreviewPanel();
 
-    if (collisionEditMode) { selectedShape = newShape; showCollisionVertices(newShape); updateCollisionInfo(); }
+    if (Effects.currentState.collisionEditMode) { Effects.dispatch(Actions.setSelectedShape(newShape)); showCollisionVertices(newShape); updateCollisionInfo(); }
     showStatus('规整完成！');
   }
 
   // ========== 工具切换 ==========
   function setTool(tool) {
-    currentTool = tool;
+    Effects.dispatch(Actions.setTool(tool));
     document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
     document.getElementById(tool + '-btn').classList.add('active');
     if (tool === 'brush') {
-      canvas.isDrawingMode = true;
-      canvas.freeDrawingBrush.color = currentColor;
-      canvas.freeDrawingBrush.width = currentStrokeWidth;
-      canvas.defaultCursor = 'crosshair';
-      canvas.selection = false;
+      Effects.canvas.isDrawingMode = true;
+      Effects.canvas.freeDrawingBrush.color = Effects.currentState.currentColor;
+      Effects.canvas.freeDrawingBrush.width = Effects.currentState.currentStrokeWidth;
+      Effects.canvas.defaultCursor = 'crosshair';
+      Effects.canvas.selection = false;
     } else {
-      canvas.isDrawingMode = false;
-      canvas.selection = (tool === 'select');
-      canvas.defaultCursor = tool === 'select' ? 'default' : 'crosshair';
+      Effects.canvas.isDrawingMode = false;
+      Effects.canvas.selection = (tool === 'select');
+      Effects.canvas.defaultCursor = tool === 'select' ? 'default' : 'crosshair';
     }
     document.getElementById('main-canvas').style.cursor = tool === 'eraser' ? 'cell' : (tool === 'select' ? 'default' : 'crosshair');
   }
 
   function setColor(color) {
-    currentColor = color;
-    if (currentTool === 'brush') canvas.freeDrawingBrush.color = color;
+    Effects.dispatch(Actions.setColor(color));
+    if (Effects.currentState.currentTool === 'brush') Effects.canvas.freeDrawingBrush.color = color;
     document.querySelector('.color-btn').style.borderColor = color;
   }
 
   function setStrokeWidth(width) {
-    currentStrokeWidth = width;
-    if (currentTool === 'brush') canvas.freeDrawingBrush.width = width;
+    Effects.dispatch(Actions.setStrokeWidth(width));
+    if (Effects.currentState.currentTool === 'brush') Effects.canvas.freeDrawingBrush.width = width;
     document.querySelectorAll('.size-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.size) === width));
   }
 
   // ========== 闭合开关 ==========
   function toggleClose() {
-    shouldClosePath = !shouldClosePath;
+    Effects.dispatch(Actions.toggleClosePath());
+    const { shouldClosePath } = Effects.currentState;
     const btn = document.getElementById('close-btn');
     btn.classList.toggle('active', shouldClosePath);
     btn.querySelector('span').textContent = shouldClosePath ? '闭' : '开';
@@ -2214,24 +3450,96 @@
 
   // ========== 碰撞体模式 ==========
   function toggleCollisionMode() {
-    collisionEditMode = !collisionEditMode;
+    Effects.dispatch(Actions.toggleCollisionEditMode());
+    const { collisionEditMode } = Effects.currentState;
     const btn = document.getElementById('collision-btn');
     btn.classList.toggle('active', collisionEditMode);
     btn.textContent = collisionEditMode ? '◻️ 碰撞体 ✓' : '◻️ 碰撞体';
     if (!collisionEditMode) { removeCollisionVertices(); }
     else {
-      const active = canvas.getActiveObject();
-      if (active) { selectedShape = active; showCollisionVertices(active); updateCollisionInfo(); }
+      const active = Effects.canvas.getActiveObject();
+      if (active) { Effects.dispatch(Actions.setSelectedShape(active)); showCollisionVertices(active); updateCollisionInfo(); }
     }
     toggleRightPanel(false, false);
   }
 
+  // ========== 智能捕捉控制 ==========
+  function toggleSnap() {
+    Effects.dispatch(Actions.toggleSnap());
+    const { snapEnabled } = Effects.currentState;
+    const btn = document.getElementById('snap-btn');
+    btn.classList.toggle('active', snapEnabled);
+    btn.textContent = snapEnabled ? '🎯' : '🎯';
+    btn.style.opacity = snapEnabled ? '1' : '0.5';
+    showStatus(snapEnabled ? '智能捕捉已开启' : '智能捕捉已关闭');
+  }
+
+  // ========== 图层管理控制 ==========
+  function toggleLayerPanel() {
+    const panel = document.getElementById('layer-panel');
+    const isVisible = panel.classList.contains('visible');
+    panel.classList.toggle('visible', !isVisible);
+    if (!isVisible) { renderLayerList(); }
+  }
+
+  function renderLayerList() {
+    const { layers, currentLayerId } = Effects.currentState;
+    const listEl = document.getElementById('layer-list');
+    listEl.innerHTML = '';
+    layers.forEach(layer => {
+      const item = document.createElement('div');
+      item.className = 'layer-item' + (layer.id === currentLayerId ? ' active' : '');
+      item.innerHTML = `
+        <span class="layer-name">${layer.name}</span>
+        <div class="layer-actions">
+          <button class="layer-btn-sm ${layer.visible ? '' : 'hidden'}" data-layer-id="${layer.id}" title="显示/隐藏">
+            ${layer.visible ? '👁️' : '🚫'}
+          </button>
+        </div>
+      `;
+      // 点击图层切换当前图层
+      item.addEventListener('click', (e) => {
+        if (e.target.closest('.layer-btn-sm')) return;
+        Effects.dispatch(Actions.switchLayer(layer.id));
+        renderLayerList();
+      });
+      // 显示/隐藏按钮
+      item.querySelector('.layer-btn-sm').addEventListener('click', (e) => {
+        e.stopPropagation();
+        LayerManager.toggleLayerVisibility(layer.id);
+        renderLayerList();
+      });
+      listEl.appendChild(item);
+    });
+  }
+
+  // ========== 尺寸标注控制 ==========
+  function toggleDimensionMode() {
+    Effects.dispatch(Actions.toggleDimensionMode());
+    const { dimensionMode } = Effects.currentState;
+    const btn = document.getElementById('dimension-btn');
+    btn.classList.toggle('active', dimensionMode);
+    if (dimensionMode) {
+      canvas.selection = true;
+      canvas.freeDrawingEnabled = false;
+      canvas.isDrawingMode = false;
+      showStatus('尺寸标注：点击选择起点，再选择终点');
+    } else {
+      showStatus('已退出标注模式');
+    }
+  }
+
   // ========== 动画系统 ==========
   function toggleAnimation() {
-    animationEnabled = !animationEnabled;
+    Effects.dispatch(Actions.toggleAnimation());
+    const { animationEnabled, particleEnabled } = Effects.currentState;
     document.getElementById('animation-btn').classList.toggle('active', animationEnabled);
     document.getElementById('anim-section').style.display = animationEnabled ? 'block' : 'none';
-    if (animationEnabled) { particleEnabled = false; document.getElementById('particle-btn').classList.remove('active'); document.getElementById('particle-section').style.display = 'none'; }
+    if (animationEnabled && particleEnabled) { 
+      Effects.dispatch(Actions.toggleParticle()); 
+      document.getElementById('particle-btn').classList.remove('active'); 
+      document.getElementById('particle-section').style.display = 'none'; 
+    }
     if (!animationEnabled) stopPlayback();
     toggleRightPanel(animationEnabled, false);
   }
@@ -2242,16 +3550,18 @@
     const canvasState = JSON.stringify(Effects.canvas.toJSON());
     Effects.dispatch(Actions.selectFrame({ frame, canvasState }));
     
-    document.querySelectorAll('.keyframe-slot').forEach((s, i) => {
-      s.classList.toggle('current', i === Effects.currentState.currentFrame);
-      s.classList.toggle('filled', Effects.currentState.keyframes[i] !== null);
-    });
-    document.getElementById('frame-count').textContent = `${Effects.currentState.currentFrame + 1} / ${Effects.currentState.keyframes.length}`;
+    setTimeout(() => {
+      document.querySelectorAll('.keyframe-slot').forEach((s, i) => {
+        s.classList.toggle('current', i === Effects.currentState.currentFrame);
+        s.classList.toggle('filled', Effects.currentState.keyframes[i] !== null);
+      });
+      document.getElementById('frame-count').textContent = `${Effects.currentState.currentFrame + 1} / ${Effects.currentState.keyframes.length}`;
 
-    if (Effects.currentState.keyframes[frame]) {
-      loadCanvasState(Effects.currentState.keyframes[frame]);
-    }
-    updateHelpText();
+      if (Effects.currentState.keyframes[Effects.currentState.currentFrame]) {
+        loadCanvasState(Effects.currentState.keyframes[Effects.currentState.currentFrame]);
+      }
+      updateHelpText();
+    }, 0);
   }
 
   function saveKeyframe() {
@@ -2290,10 +3600,15 @@
 
   // ========== 粒子系统 ==========
   function toggleParticle() {
-    particleEnabled = !particleEnabled;
+    Effects.dispatch(Actions.toggleParticle());
+    const { particleEnabled, animationEnabled } = Effects.currentState;
     document.getElementById('particle-btn').classList.toggle('active', particleEnabled);
     document.getElementById('particle-section').style.display = particleEnabled ? 'block' : 'none';
-    if (particleEnabled) { animationEnabled = false; document.getElementById('animation-btn').classList.remove('active'); document.getElementById('anim-section').style.display = 'none'; }
+    if (particleEnabled && animationEnabled) { 
+      Effects.dispatch(Actions.toggleAnimation()); 
+      document.getElementById('animation-btn').classList.remove('active'); 
+      document.getElementById('anim-section').style.display = 'none'; 
+    }
     toggleRightPanel(false, particleEnabled);
   }
 
@@ -2360,6 +3675,7 @@
   // ========== 右侧面板切换 ==========
   function toggleRightPanel(showAnim, showParticle) {
     const panel = document.getElementById('right-panel');
+    const { animationEnabled, particleEnabled } = Effects.currentState;
     const shouldShow = (animationEnabled || particleEnabled) && !(animationEnabled && particleEnabled);
     panel.classList.toggle('visible', shouldShow);
   }
@@ -2373,7 +3689,7 @@
 
   function saveToLocal() {
     const name = `画布 ${new Date().toLocaleTimeString()}`;
-    const state = JSON.stringify(canvas.toJSON());
+    const state = JSON.stringify(Effects.canvas.toJSON());
     const saves = JSON.parse(localStorage.getItem('shapelab_saves') || '[]');
     saves.unshift({ name, state, time: Date.now() });
     if (saves.length > 10) saves.pop();
@@ -2387,7 +3703,7 @@
     if (saves[idx]) {
       saveState();
       loadCanvasState(saves[idx].state);
-      canvas.renderAll();
+      Effects.canvas.renderAll();
       document.getElementById('save-load-panel').classList.remove('visible');
       showStatus(`已加载: ${saves[idx].name}`);
     }
@@ -2402,17 +3718,19 @@
   }
 
   function newCanvas() {
-    if (canvas.getObjects().length === 0) return;
+    if (Effects.canvas.getObjects().length === 0) return;
     saveState();
-    canvas.clear();
-    canvas.backgroundColor = '#ffffff';
-    canvas.renderAll();
+    Effects.canvas.clear();
+    Effects.canvas.backgroundColor = '#ffffff';
+    Effects.canvas.renderAll();
     undoStack = []; redoStack = [];
     updateUndoRedo();
     hidePreviewPanel();
     document.getElementById('export-btn').disabled = true;
-    keyframes = [null]; currentFrame = 0; selectFrame(0);
-    selectedShape = null; updateCollisionInfo();
+    Effects.dispatch(Actions.saveKeyframe(null));
+    Effects.dispatch(Actions.selectFrame({ frame: 0 }));
+    Effects.dispatch(Actions.setSelectedShape(null));
+    updateCollisionInfo();
     updateHelpText();
     document.getElementById('save-load-panel').classList.remove('visible');
     showStatus('新建空白画布');
@@ -2436,10 +3754,10 @@
 
   function exportPNG() {
     hideExportModal();
-    canvas.discardActiveObject();
-    canvas.renderAll();
-    canvas.clone(cloned => {
-      cloned.setBackgroundColor(transparentExport ? 'transparent' : '#ffffff', () => {
+    Effects.canvas.discardActiveObject();
+    Effects.canvas.renderAll();
+    Effects.canvas.clone(cloned => {
+      cloned.setBackgroundColor(Effects.currentState.transparentExport ? 'transparent' : '#ffffff', () => {
         const url = cloned.toDataURL({ format: 'png', quality: 1, multiplier: 2 });
         const a = document.createElement('a'); a.download = `shapelab-${Date.now()}.png`; a.href = url; a.click();
         showStatus('PNG 已下载！');
@@ -2449,9 +3767,9 @@
 
   function exportSVG() {
     hideExportModal();
-    canvas.discardActiveObject();
-    canvas.renderAll();
-    const svg = canvas.toSVG();
+    Effects.canvas.discardActiveObject();
+    Effects.canvas.renderAll();
+    const svg = Effects.canvas.toSVG();
     const blob = new Blob([svg], { type: 'image/svg+xml' });
     saveAs(blob, `shapelab-${Date.now()}.svg`);
     showStatus('SVG 已下载！');
@@ -2470,10 +3788,10 @@
     const scale = parseFloat(document.getElementById('gif-size').value);
     const fps = parseInt(document.getElementById('gif-fps').value);
     const delay = 1000 / fps;
-    const framesToExport = keyframes.filter(k => k !== null);
+    const framesToExport = Effects.currentState.keyframes.filter(k => k !== null);
 
     if (framesToExport.length === 0) {
-      framesToExport.push(JSON.stringify(canvas.toJSON()));
+      framesToExport.push(JSON.stringify(Effects.canvas.toJSON()));
     }
 
     const gifW = Math.round(960 * scale);
@@ -2484,13 +3802,13 @@
     let processed = 0;
 
     // 先保存当前主画布状态
-    const mainCanvasState = JSON.stringify(canvas.toJSON());
+    const mainCanvasState = JSON.stringify(Effects.canvas.toJSON());
     
     framesToExport.forEach((frameState, idx) => {
-      canvas.loadFromJSON(JSON.parse(frameState), () => {
-        canvas.renderAll();
+      Effects.canvas.loadFromJSON(JSON.parse(frameState), () => {
+        Effects.canvas.renderAll();
         // 使用clone的画布来处理缩放，不修改主画布尺寸
-        canvas.clone(cloned => {
+        Effects.canvas.clone(cloned => {
           cloned.setWidth(gifW); 
           cloned.setHeight(gifH);
           cloned.setZoom(scale);
@@ -2527,16 +3845,18 @@
 
   // ========== 清空 ==========
   function clearCanvas() {
-    if (canvas.getObjects().length === 0) return;
+    if (Effects.canvas.getObjects().length === 0) return;
     saveState();
-    canvas.clear();
-    canvas.backgroundColor = '#ffffff';
-    canvas.renderAll();
+    Effects.canvas.clear();
+    Effects.canvas.backgroundColor = '#ffffff';
+    Effects.canvas.renderAll();
     hidePreviewPanel();
     removeCollisionVertices();
     document.getElementById('export-btn').disabled = true;
-    keyframes = [null]; currentFrame = 0; selectFrame(0);
-    selectedShape = null; updateCollisionInfo();
+    Effects.dispatch(Actions.saveKeyframe(null));
+    Effects.dispatch(Actions.selectFrame({ frame: 0 }));
+    Effects.dispatch(Actions.setSelectedShape(null));
+    updateCollisionInfo();
     updateHelpText();
     showStatus('画布已清空');
   }
@@ -2549,9 +3869,30 @@
     setTimeout(() => el.classList.remove('visible'), 2200);
   }
 
+  // 显示捕捉指示器
+  function showSnapIndicator(x, y, type, label) {
+    const indicator = document.getElementById('snap-indicator');
+    const labelEl = document.getElementById('snap-label');
+    if (indicator && labelEl) {
+      indicator.style.left = x + 'px';
+      indicator.style.top = y + 'px';
+      indicator.classList.add('visible');
+      labelEl.style.left = (x + 10) + 'px';
+      labelEl.style.top = (y + 10) + 'px';
+      labelEl.textContent = label;
+      labelEl.classList.add('visible');
+    }
+  }
+
+  function hideSnapIndicator() {
+    document.getElementById('snap-indicator')?.classList.remove('visible');
+    document.getElementById('snap-label')?.classList.remove('visible');
+  }
+
   // ========== 事件绑定 ==========
   document.getElementById('brush-btn').addEventListener('click', () => setTool('brush'));
   document.getElementById('eraser-btn').addEventListener('click', () => setTool('eraser'));
+  document.getElementById('select-btn').addEventListener('click', () => setTool('select'));
   document.getElementById('clear-btn').addEventListener('click', clearCanvas);
   document.getElementById('export-btn').addEventListener('click', showExportModal);
   document.getElementById('collision-btn').addEventListener('click', toggleCollisionMode);
@@ -2568,7 +3909,37 @@
   document.querySelectorAll('.size-btn').forEach(btn => btn.addEventListener('click', () => setStrokeWidth(parseInt(btn.dataset.size))));
   document.getElementById('close-btn').addEventListener('click', toggleClose);
 
-  document.getElementById('transparent-toggle').addEventListener('click', function() { this.classList.toggle('on'); transparentExport = this.classList.contains('on'); });
+  // CAD工具按钮
+  document.getElementById('rect-btn').addEventListener('click', () => setTool('rect'));
+  document.getElementById('circle-btn').addEventListener('click', () => setTool('circle'));
+  document.getElementById('ellipse-btn').addEventListener('click', () => setTool('ellipse'));
+  document.getElementById('line-btn').addEventListener('click', () => setTool('line'));
+  document.getElementById('polyline-btn').addEventListener('click', () => setTool('polyline'));
+  document.getElementById('polygon-btn').addEventListener('click', () => setTool('polygon'));
+  document.getElementById('arrow-btn').addEventListener('click', () => setTool('arrow'));
+  document.getElementById('dimension-btn').addEventListener('click', toggleDimensionMode);
+
+  // 布尔运算按钮
+  document.getElementById('union-btn').addEventListener('click', () => BooleanOperations.execute('union'));
+  document.getElementById('difference-btn').addEventListener('click', () => BooleanOperations.execute('difference'));
+  document.getElementById('intersection-btn').addEventListener('click', () => BooleanOperations.execute('intersection'));
+
+  // 形状参数编辑
+  document.getElementById('apply-shape-properties').addEventListener('click', applyShapeProperties);
+
+  // 智能捕捉和图层管理
+  document.getElementById('snap-btn').addEventListener('click', toggleSnap);
+  document.getElementById('layer-btn').addEventListener('click', toggleLayerPanel);
+  document.getElementById('add-layer-btn').addEventListener('click', () => LayerManager.createLayer());
+
+  // 右键面板
+  document.getElementById('animation-btn').addEventListener('click', toggleAnimation);
+  document.getElementById('particle-btn').addEventListener('click', toggleParticle);
+
+  document.getElementById('transparent-toggle').addEventListener('click', function() { 
+    this.classList.toggle('on'); 
+    Effects.dispatch(Actions.toggleTransparentExport()); 
+  });
 
   document.getElementById('do-png').addEventListener('click', exportPNG);
   document.getElementById('do-svg').addEventListener('click', exportSVG);
@@ -2591,7 +3962,7 @@
   document.getElementById('animation-btn').addEventListener('click', toggleAnimation);
   document.querySelectorAll('.keyframe-slot').forEach(slot => {
     slot.addEventListener('click', () => {
-      if (slot.classList.contains('filled') && parseInt(slot.dataset.frame) !== currentFrame) {
+      if (slot.classList.contains('filled') && parseInt(slot.dataset.frame) !== Effects.currentState.currentFrame) {
         selectFrame(parseInt(slot.dataset.frame));
       } else {
         saveKeyframe();
@@ -2599,25 +3970,112 @@
     });
   });
   document.getElementById('play-btn').addEventListener('click', playAnimation);
-  document.getElementById('prev-frame-btn').addEventListener('click', () => selectFrame(currentFrame - 1));
-  document.getElementById('next-frame-btn').addEventListener('click', () => selectFrame(currentFrame + 1));
-  document.getElementById('loop-check').addEventListener('change', e => loopAnimation = e.target.checked);
+  document.getElementById('prev-frame-btn').addEventListener('click', () => selectFrame(Effects.currentState.currentFrame - 1));
+  document.getElementById('next-frame-btn').addEventListener('click', () => selectFrame(Effects.currentState.currentFrame + 1));
+  document.getElementById('loop-check').addEventListener('change', e => Effects.dispatch(Actions.setLoopAnimation(e.target.checked)));
 
   // 粒子
   document.getElementById('particle-btn').addEventListener('click', toggleParticle);
   document.querySelectorAll('.preset-btn').forEach(btn => btn.addEventListener('click', () => setParticlePreset(btn.dataset.preset)));
-  document.getElementById('particle-density').addEventListener('input', e => particleConfig.density = parseInt(e.target.value));
-  document.getElementById('particle-speed').addEventListener('input', e => particleConfig.speed = parseInt(e.target.value));
+  document.getElementById('particle-density').addEventListener('input', e => Effects.dispatch(Actions.updateParticleConfig({ density: parseInt(e.target.value) })));
+  document.getElementById('particle-speed').addEventListener('input', e => Effects.dispatch(Actions.updateParticleConfig({ speed: parseInt(e.target.value) })));
   document.getElementById('preview-particle-btn').addEventListener('click', previewParticles);
 
   // 初始化颜色按钮边框
-  document.querySelector('.color-btn').style.borderColor = currentColor;
+  document.querySelector('.color-btn').style.borderColor = Effects.currentState.currentColor;
 
   // ========== 启动 ==========
   initCanvas();
+  
+  // 画布事件绑定（必须在initCanvas之后）
+  // 双击画布：完成多段线绘制
+  Effects.canvas.on('mouse:dblclick', (e) => {
+    const { currentTool } = Effects.currentState;
+    if (currentTool === 'polyline' || currentTool === 'polygon') {
+      completePolyline();
+    }
+  });
+
+  // 鼠标移动：更新捕捉指示器
+  Effects.canvas.on('mouse:move', (e) => {
+    if (Effects.currentState.dimensionMode || Effects.currentState.snapEnabled) {
+      const pointer = Effects.canvas.getPointer(e.e);
+      const snapPoint = SnapSystem.findNearestSnapPoint(pointer.x, pointer.y);
+      if (snapPoint) {
+        showSnapIndicator(snapPoint.x, snapPoint.y, snapPoint.type, snapPoint.label);
+      } else {
+        hideSnapIndicator();
+      }
+    }
+  });
+
+  // 全局键盘快捷键
+  document.addEventListener('keydown', (e) => {
+    // 避免在输入框中触发快捷键
+    if (e.target.tagName === 'INPUT') return;
+
+    const selected = Effects.canvas.getActiveObjects();
+    const { currentTool, dimensionMode } = Effects.currentState;
+
+    switch(e.key.toUpperCase()) {
+      // 布尔运算快捷键
+      case 'U':
+        if (selected.length >= 2) {
+          BooleanOperations.execute('union');
+          e.preventDefault();
+        }
+        break;
+      case 'D':
+        // 只有在非标注模式下，且选中了两个形状时才触发差集
+        if (!Effects.currentState.dimensionMode && selected.length >= 2) {
+          BooleanOperations.execute('difference');
+          e.preventDefault();
+        }
+        break;
+      case 'I':
+        if (selected.length >= 2) {
+          BooleanOperations.execute('intersection');
+          e.preventDefault();
+        }
+        break;
+      // 标注工具快捷键（D已经处理，这里补充角度标注切换）
+      case 'A':
+        if (Effects.currentState.dimensionMode) {
+          Effects.dispatch(Actions.setDimensionType('angle'));
+          document.querySelectorAll('.dim-type-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.type === 'angle'));
+          showStatus('切换到角度标注模式');
+          e.preventDefault();
+        }
+        break;
+      case 'L':
+        if (Effects.currentState.dimensionMode) {
+          Effects.dispatch(Actions.setDimensionType('length'));
+          document.querySelectorAll('.dim-type-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.type === 'length'));
+          showStatus('切换到长度标注模式');
+          e.preventDefault();
+        }
+        break;
+      // Delete键删除选中对象
+      case 'DELETE':
+        if (selected.length > 0) {
+          saveState();
+          selected.forEach(obj => Effects.canvas.remove(obj));
+          Effects.canvas.renderAll();
+          showStatus('已删除选中对象');
+          e.preventDefault();
+        }
+        break;
+    }
+  });
+
   updateHelpText();
   updateUndoRedo();
-  selectFrame(0);
+  // 初始化帧槽UI
+  document.querySelectorAll('.keyframe-slot').forEach((s, i) => {
+    s.classList.toggle('current', i === 0);
+    s.classList.toggle('filled', Effects.currentState.keyframes[i] !== null);
+  });
+  document.getElementById('frame-count').textContent = '1 / 1';
   showStatus('画一个形状试试，按 S 存储');
 
 })();

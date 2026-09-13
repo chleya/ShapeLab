@@ -1,2 +1,9 @@
 third-party/
 organ/
+node_modules/
+dist/
+libredraft/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

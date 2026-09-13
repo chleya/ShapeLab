@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShapeLab Pro</title>
+  <link rel="stylesheet" href="assets/css/main.css">
+</head>
+<body>
+  <div id="application-bar">
+    <button id="menu-button" class="application-bar-button">☰</button>
+    <div id="menu" class="menu" tabindex="-1">
+      <button id="open-button" class="menu-item">Open SVG</button>
+      <button id="save-button" class="menu-item">Save SVG</button>
+      <button id="export-png-button" class="menu-item">Export PNG</button>
+      <button id="print-button" class="menu-item">Print</button>
+    </div>
+    <span class="application-bar-title">ShapeLab Pro</span>
+  </div>
+
+  <div id="main-container">
+    <div id="left-panel">
+      <div id="drawing-panel">
+        <div class="panel-header">Drawing</div>
+        <button id="select-button" class="drawing-panel-button" title="Select (V)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Select</span>
+        </button>
+        <button id="line-button" class="drawing-panel-button" title="Line (L)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><line x1="4" y1="20" x2="20" y2="4" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Line</span>
+        </button>
+        <button id="rectangle-button" class="drawing-panel-button" title="Rectangle (R)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="5" width="18" height="14" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Rectangle</span>
+        </button>
+        <button id="circle-button" class="drawing-panel-button" title="Circle (C)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Circle</span>
+        </button>
+        <button id="arc-button" class="drawing-panel-button" title="Arc (A)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M 4 18 A 12 12 0 0 1 20 8" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Arc</span>
+        </button>
+        <button id="text-button" class="drawing-panel-button" title="Text (T)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><text x="6" y="18" font-size="16" fill="currentColor" font-family="sans-serif">T</text></svg>
+          <span>Text</span>
+        </button>
+        <button id="measure-button" class="drawing-panel-button" title="Measure (M)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 20 L20 4 M14 4 L20 4 L20 10 M4 14 L4 20 L10 20" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Measure</span>
+        </button>
+        <button id="dimension-button" class="drawing-panel-button" title="Dimension (D)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M2 12 L22 12 M18 8 L22 12 L18 16 M6 8 L2 12 L6 16" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Dimension</span>
+        </button>
+      </div>
+
+      <div id="editing-panel">
+        <div class="panel-header">Properties</div>
+        <div class="editing-panel-item">
+          <label for="stroke-color">Stroke</label>
+          <input type="color" id="stroke-color" value="#ffffff">
+        </div>
+        <div class="editing-panel-item">
+          <label for="stroke-width">Width</label>
+          <input type="number" id="stroke-width" value="1" min="1" max="20" step="1">
+        </div>
+        <div class="editing-panel-item">
+          <label for="stroke-dasharray">Dash</label>
+          <select id="stroke-dasharray">
+            <option value="">Solid</option>
+            <option value="5,5">Dashed</option>
+            <option value="2,2">Dotted</option>
+            <option value="10,5,2,5">Dash-Dot</option>
+            <option value="10,5,2,5,2,5">Dash-Dot-Dot</option>
+            <option value="15,5">Long Dash</option>
+            <option value="1,5">Fine Dotted</option>
+          </select>
+        </div>
+        <div class="editing-panel-item">
+          <label for="stroke-linecap">Cap</label>
+          <select id="stroke-linecap">
+            <option value="butt">Butt</option>
+            <option value="round">Round</option>
+            <option value="square">Square</option>
+          </select>
+        </div>
+        <div class="editing-panel-item">
+          <label for="stroke-linejoin">Join</label>
+          <select id="stroke-linejoin">
+            <option value="miter">Miter</option>
+            <option value="round">Round</option>
+            <option value="bevel">Bevel</option>
+          </select>
+        </div>
+        <div class="editing-panel-item">
+          <label for="fill-color">Fill</label>
+          <input type="color" id="fill-color" value="#000000">
+        </div>
+        <div class="editing-panel-item">
+          <label for="opacity">Opacity</label>
+          <input type="range" id="opacity" value="1" min="0" max="1" step="0.1">
+        </div>
+        <div class="editing-panel-item">
+          <label for="font-size">Font Size</label>
+          <input type="number" id="font-size" value="14" min="8" max="72" step="1">
+        </div>
+        <div class="editing-panel-item" id="geo-info-container">
+          <label>Geometry</label>
+          <span id="geo-info" style="color:#8b949e;font-size:11px;word-break:break-all;">Select an element</span>
+        </div>
+        <div class="editing-panel-item">
+          <button id="delete-button" class="drawing-panel-button" title="Delete (Del)" style="width:100%;justify-content:center;">
+            <svg viewBox="0 0 24 24" width="16" height="16"><path d="M3 6h18M8 6V4h8v2M5 6v14a2 2 0 002 2h10a2 2 0 002-2V6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+            <span>Delete</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="layer-panel">
+        <div class="panel-header">Layers</div>
+        <div id="layer-list"></div>
+        <div class="layer-panel-actions">
+          <button id="add-layer-button" class="layer-action-button" title="Add Layer">+</button>
+          <button id="remove-layer-button" class="layer-action-button" title="Remove Layer">−</button>
+          <button id="move-layer-up-button" class="layer-action-button" title="Move Up">↑</button>
+          <button id="move-layer-down-button" class="layer-action-button" title="Move Down">↓</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="canvas-container">
+      <svg id="canvas" xmlns="http://www.w3.org/2000/svg">
+        <g id="grid"></g>
+        <g id="elements"></g>
+        <g id="markers"></g>
+      </svg>
+      <div id="position-box">
+        <input type="text" id="x-input" placeholder="X">
+        <input type="text" id="y-input" placeholder="Y">
+      </div>
+      <div id="length-box">
+        <input type="text" id="length-input" placeholder="Length">
+      </div>
+      <div id="coord-input-box" style="display:none;position:absolute;bottom:40px;left:50%;transform:translateX(-50%);z-index:100;">
+        <input type="text" id="coord-keyboard-input" placeholder="输入坐标 (x,y) 或距离" style="padding:6px 12px;border:1px solid #30363d;border-radius:4px;background:#161b22;color:#e6edf3;font-size:13px;font-family:monospace;width:240px;outline:none;">
+      </div>
+      <div id="text-box" style="display:none;position:absolute;">
+        <input type="text" id="text-input" placeholder="Enter text">
+      </div>
+    </div>
+  </div>
+
+  <div id="status-bar">
+    <span id="coordinates">0, 0</span>
+    <span id="zoom-display">Zoom: <span id="zoom-value">100%</span></span>
+    <span id="layer-display">Layer: <span id="layer-name-display">-</span></span>
+    <select id="unit-select" title="Drawing Unit">
+      <option value="px">px</option>
+      <option value="mm">mm</option>
+      <option value="cm">cm</option>
+      <option value="in">in</option>
+      <option value="ft">ft</option>
+    </select>
+    <button id="o-snap" class="status-bar-button">OSNAP</button>
+    <button id="ortho" class="status-bar-button">ORTHO</button>
+    <button id="grid-settings-button" class="status-bar-button" title="Grid Settings (F4)">GRID</button>
+  </div>
+
+  <script src="dist/bundle.js"></script>
+</body>
+</html>
